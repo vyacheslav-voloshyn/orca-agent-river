@@ -219,7 +219,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   let lastKey = ''
-  let lastItem = ''
+  let lastItem = ''          // the item Orca last accepted
+  let itemInFlight = false
   let lastPostAt = 0
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -228,12 +229,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const s = snapshot()
     const item = statusBarItem(s)
     const itemKey = JSON.stringify(item)
-    if (itemKey !== lastItem) {
-      lastItem = itemKey
-      orca.host.call('statusBar.update', { id: 'river', ...item }).catch((err: unknown) => {
-        lastItem = ''
-        orca.log(`statusBar.update: ${String(err)}`)
-      })
+    // One update at a time, recorded only once Orca accepts it, so a refused one (for example
+    // before consent has settled after an approval) is sent again on the next tick.
+    if (itemKey !== lastItem && !itemInFlight) {
+      itemInFlight = true
+      orca.host.call('statusBar.update', { id: 'river', ...item }).then(
+        () => { lastItem = itemKey },
+        (err: unknown) => orca.log(`statusBar.update: ${String(err)}`)
+      ).finally(() => { itemInFlight = false })
     }
     const { at: _at, ...rest } = s
     const key = JSON.stringify(rest)
