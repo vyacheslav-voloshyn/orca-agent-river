@@ -9,7 +9,7 @@ Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. T
 - **Header:** the run's objective as a dropdown of live runs (runs that need you first), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
 - **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
 - **Timeline tab:** each agent's run time on a shared time axis.
-- **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database reader fails its schema check. Hidden when nothing is live. Clicking it opens the panel.
+- **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
 A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
 
@@ -65,6 +65,8 @@ All CLI calls pass flags as `--name=value` and add `--json`.
 | Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
 
 Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
+
+When a database cannot be read or lacks a column, the panel shows a banner instead of the tree (`Orca <version> changed <table>; tree unavailable.` with the missing columns, or `Cannot read <db>: <message>`), and the worker tries to open the database again every 30 s. The plugin worker cannot see Orca's version, so the banner usually reads `This Orca version changed <table>`. An agent whose transcript is not found shows `no transcript`; its place in the tree and its status still work.
 
 ## Tests
 
