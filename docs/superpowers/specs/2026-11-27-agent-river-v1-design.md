@@ -234,6 +234,99 @@ chats, poll `agents.list` every 2 s instead (same data, cheap). If the databases
 Orca writes them, stop and come back to the design before building further: that is the core of
 approach B, and falling back to CLI polling would change the update loop and the cost budget.
 
+## Spike findings (2026-11-27)
+
+Orca 1.4.277 on Linux, spike plugin `local.agent-river-spike` (dev folder, trusted-worker), deleted
+after the run. Every action check ran inside the plugin worker (`orca plugin dev request <dir> cli`),
+not from an agent shell. Throwaway run: `run_5703766fb776` ("Agent River spike (throwaway)"),
+coordinated by an Orca terminal (`term_7f940282-…`), left in the database with its two probe
+dispatches (`ctx_b933a0ae07df` completed, `ctx_1c8e082d8369` stopped, shown as `failed`). Checks h, j and k needed the
+author, who was not available; their unconfirmed parts are listed below. The plan has no step for
+them yet: they need a live check before Task 11 and 12 rely on them.
+
+- **a. Panel: pass.** `<script type="module">` with a relative ES import, `@font-face` from a local
+  woff2 (`document.fonts.check` true under a family name the system does not have), the mockup's
+  `draw` and `flow` keyframes on SVG paths, and a CSS `d: path(...)` transition (computed `d`
+  mid-way between the two paths 400 ms in). `orca plugin shot <key> --panel spike --out <png>`
+  shows the strand. Decision: Task 14 to 16 as planned (ES modules, CSS `d` transitions).
+- **b. Databases read-only while Orca writes: pass.** `new DatabaseSync(path, { readOnly: true })`
+  on both files, `PRAGMA data_version` plus a count every 2 s: 0 errors, no `SQLITE_BUSY`,
+  `data_version` changed on most polls (in one 80 s worker lifetime: 32 changes in 40 polls of
+  `agent-session-domain.db`, 3 of `orchestration.db`) and `dispatch_contexts` grew 84 → 86 while
+  workers were dispatched. Decision: approach B stands.
+- **c. `agent.status.changed` for chats: pass.** Payload
+  `{ workspaceId: "<repoId>::<path>", workspaceListId: "identity:wt2:local:<uuid>", paneKey:
+  "structured-agent-session-<orcaSessionId>:<tabId>", state, receivedAt, mainAgent: { state,
+  outcome?, stateStartedAt }, sessionId, worktreeId }`. `sessionId` is Claude's session id (the
+  transcript file name), `paneKey` carries Orca's session id; `worktreeId` is undocumented. Only
+  `working` and `done` were seen live (see k). Decision: Task 10 listens; no `agents.list` polling.
+- **d. CLI from the worker: pass.** Worker is Node `v24.22.1`, `execPath` `/opt/stably-orca/orca-ide`
+  with `ELECTRON_RUN_AS_NODE`; its environment holds only `DBUS_SESSION_BUS_ADDRESS`,
+  `ELECTRON_RUN_AS_NODE`, `GIT_TERMINAL_PROMPT`, `HOME`, `LANG`, `PATH`, `XDG_RUNTIME_DIR` (no
+  `ORCA_*`, no `XDG_CONFIG_HOME`, no `USER`). Existing candidates: `~/.config/orca/linux-orca-cli-shim/orca`
+  (a bash `exec` of the next one) and `/opt/stably-orca/resources/bin/orca-ide`; no `orca-ide` on
+  `PATH`. `orchestration run-list --json` parsed in 124 ms. Decision: Task 11 list unchanged.
+- **e. `orchestration send` from the worker: pass with `--from`.** Without `--from` every form fails
+  with `no_active_sender_terminal`. With `--from` any label is accepted for a plain message:
+  `--to run:<id> --from plugin:agent-river` stores `from_handle = "plugin:agent-river"` in the run;
+  `--to orca_session_id:<chat> --from plugin:agent-river` is delivered at once and wakes the chat
+  (stored with `run_id = "run_unbound"`). A message to `run:<id>` whose coordinator is a terminal is
+  queued, not pushed. A message to the coordinator's own handle was re-addressed to `run:<id>` by
+  Orca's routing trigger. Not tested: delivery to a chat coordinator (most real runs have one; the
+  `orca_session_id` send above reached a worker chat). Decision, provisional: `SEND_MODE = {
+  supported: true, from: 'plugin:agent-river', replyTo: 'orca_session_id' }`; Retry and Merge stay
+  `--to run:<id>` with the same `--from`. Confirm that a chat coordinator is woken by both before
+  Task 11 relies on them.
+- **f. `file open-changed` for another worktree: pass.** With the `~/chats` folder focused,
+  `file open-changed --worktree id:<repoId>::<path> --mode diff --focus --json` answered
+  `{ worktree, mode, opened: [{ path, mode: "diff", staged, opened: true, kind }], skipped,
+  totalChanged }` in 204 ms and switched Orca to that worktree with the diff tab open. The
+  selector takes the `<repoId>::<path>` form that events carry. Decision: Review diff as planned.
+- **g. `gate-resolve` from the worker: pass with the coordinator's handle.** No `--from`:
+  `no_active_sender_terminal`. `--from plugin:agent-river`: `stable_pane_required`. `--from
+  orca_session_id:<a chat in another run>`: `run_required`. `--from <the run's coordinator_handle>`:
+  resolved. The sender must be bound to the gate's run. Decision: Resolve passes `--from` = the
+  run's `coordinator_handle`, else `orca_session_id:<coordinator_orca_session_id>`; with neither
+  (null or stale coordinator), Resolve degrades to Open chat. Only the terminal form was tried:
+  `--from orca_session_id:<coordinator>` on a chat-coordinated run is unconfirmed. Gate `gate_f598245e48db` is left pending.
+- **h. "Coordinator open in Orca" signal: partial.** `agent_session_tabs` (`tab_id`, `session_id`,
+  `position`) holds one row per open chat tab, `session_id` = Orca session id. When the first probe
+  worker finished and Orca closed its chat, its row disappeared within one 2 s poll; a new chat
+  added its row. Reopening a closed chat by hand was not observed: the author was not available.
+  Decision: keep the condition (Orca session id has a row); Task 20 confirms that a reopened
+  coordinator chat brings its row back, and the activity condition covers a run meanwhile.
+- **i. Panel visibility signal: fail.** Switching the right sidebar to Explorer or closing it
+  (`commands.run` `sidebar.explorer.toggle`, `sidebar.right.toggle`) destroys the panel frame:
+  no `visibilitychange`, `pagehide` or `blur` reaches the logs, and a `plugin.request` held open by
+  the panel is not aborted. Showing the panel loads a new frame (new `pageshow`). Decision: the
+  worker treats the panel as always visible; each panel load asks for a fresh snapshot.
+- **j. Status bar click and the plugin key: partial.** The worker API has no key field
+  (`Object.keys(orca)`: `api, commands, events, hooks, host, panels, storage, settings, secrets,
+  grantedCapabilities, log`; same in `.orca/types/orca-worker`). The key comes from `plugin list
+  --json`: the entry whose `pluginKey` ends in `.<id>` (`local.<id>` for a dev folder). `plugin open
+  <key> --panel spike --json` run from the worker answered `{ pluginKey, kind: "panel", panelId,
+  title }` in 191 ms and showed the panel, also after the sidebar was switched away or closed. The
+  click on the status bar item itself was not confirmed by the author. Decision: the status bar
+  command runs `plugin open <key> --panel river` with the key from `plugin list`; Task 20 confirms
+  the click.
+- **k. Approval id for Deny: not run.** Orca launches Claude workers in bypass mode (a probe worker
+  ran `touch` outside the repo with no prompt), neither `worker-start` nor `agent launch` takes a
+  permission mode, and the author was not available to switch a worker chat to Default. The database
+  holds no `msg_stop_%` message at all, so the payload shape is unverified. By g, `deny` will need
+  `--from` = the run's coordinator handle. Decision: Deny degrades to Open chat (branch point) until
+  a live prompt confirms `approval.approvalId`, `approval.state`, `approval.worker.dispatchId` and
+  the `deny` call.
+- **l. `agents.list` covers chats: pass.** `workspace.list` (37 rows, ids `identity:wt2:local:<uuid>`),
+  then `agents.list({ workspaceId })` per row returns chats as `{ terminalId: null, title: null,
+  agent: "claude", state, stateStartedAt, sessionId, task: { title } | null }`. `sessionId` is
+  Claude's id; there is no Orca session id or `paneKey`, so a seed row joins through
+  `providerHandleChain`. Decision: Task 10 seeds from `agents.list` as planned.
+- **m. Transcript folder encoding: pass.** `path.replace(/[^A-Za-z0-9]/g, '-')` matches
+  `~/.claude/projects` for paths with dots (`/home/amsi/src/github.com/...` →
+  `-home-amsi-src-github-com-...`) and for `/.claude/worktrees/` (`--claude-worktrees-`). The
+  longest folder seen is 111 characters, so the long-path rule was not exercised. Decision:
+  `encodeProjectDir` as planned.
+
 ## Left to the builder
 
 File-level layout inside the modules above, the exact JSONL parsing details, the snapshot format, the
