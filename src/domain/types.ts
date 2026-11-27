@@ -75,7 +75,7 @@ export type RunView = {
   byModel: { model: string; tokens: number }[]
   agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
 }
-export type RunSummary = { id: string; objective: string; waitingCount: number; tokens: number }
+export type RunSummary = { id: string; objective: string; waitingCount: number; workingCount: number; tokens: number }
 export type SnapshotError =
   | { kind: 'schema'; db: string; missing: string[]; orcaVersion: string | null }
   | { kind: 'unreadable'; db: string; message: string }
