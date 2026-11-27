@@ -1,6 +1,6 @@
 # Agent River v1 Implementation Plan
 
-Status: Draft, waiting for approval of the design and this plan.
+Status: approved by the author on 2026-11-27.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

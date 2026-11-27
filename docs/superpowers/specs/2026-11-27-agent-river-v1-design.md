@@ -1,6 +1,6 @@
 # Agent River v1: design
 
-Date: 2026-11-27. Status: draft, waiting for the author's approval.
+Date: 2026-11-27. Status: approved by the author on 2026-11-27.
 
 Inputs: `docs/brief.md`, `PRODUCT.md`, `docs/design/direction.md`, `docs/research/*.md`, the canvas
 https://claude.ai/artifact/6wdtoMZUjj6PUsidEncf3X (boards "v3 · Flow" and "v4 · A · Runs: dropdown in title").
