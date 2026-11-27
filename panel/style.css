@@ -1,0 +1,137 @@
+/* Shipped with the plugin: the panel frame has no network. */
+@font-face{font-family:'Geist';src:url('./fonts/Geist-Variable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:block}
+@font-face{font-family:'Geist Mono';src:url('./fonts/GeistMono-Variable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:block}
+
+/* From the mockup (docs/design/mockups/RunsDropdown.dc.html), shared by the shell, Flow and Timeline. */
+:root{
+  --ease-out: cubic-bezier(.16,1,.3,1);
+  --t-fast: 160ms;
+  --t-state: 280ms;
+}
+html,body{height:100%}
+body{margin:0;background:#0F1216;color:#D9E0E6;font-family:Geist,system-ui,sans-serif;font-size:13px;overflow:hidden}
+button{cursor:pointer;font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
+::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+/* Chromium ignores ::-webkit-scrollbar once scrollbar-width is set, so the standard properties are for Firefox only; the Flow tree's right inset assumes this 8px gutter. */
+@supports not selector(::-webkit-scrollbar){.scroll{scrollbar-width:thin;scrollbar-color:#2A333D transparent}}
+.scroll::-webkit-scrollbar{width:8px}
+.scroll::-webkit-scrollbar-thumb{background:#2A333D;border-radius:4px;border:2px solid #0F1216}
+
+@keyframes draw{from{stroke-dasharray:var(--len) 4000;stroke-dashoffset:var(--len)}to{stroke-dasharray:var(--len) 4000;stroke-dashoffset:0}}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@keyframes pool{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}
+@keyframes rise{from{opacity:0;translate:0 4px}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;scale:.55}}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Tab change: the incoming view fades up; the outgoing one unmounts at once. */
+.view{animation:rise 200ms var(--ease-out) backwards}
+.tab{transition:color var(--t-fast) ease,border-color var(--t-fast) ease}
+
+/* Strand geometry follows the rows: Chromium interpolates the CSS d property between paths with the same command list. */
+.band{animation:draw .9s var(--ease-out) backwards;transition:d var(--t-state) var(--ease-out),opacity var(--t-state) ease,stroke var(--t-state) ease}
+.current{animation:flow linear infinite;transition:d var(--t-state) var(--ease-out),opacity var(--t-state) ease}
+.lake{transition:opacity var(--t-state) ease,fill var(--t-state) ease}
+.ring{transform-box:fill-box;transform-origin:center;opacity:0;animation:pool 1.6s var(--ease-out) 3}
+.row{animation:rise var(--t-state) var(--ease-out) backwards;transition:transform var(--t-state) var(--ease-out),opacity var(--t-state) ease,background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.ico{display:block;animation:pop var(--t-state) var(--ease-out) backwards}
+/* Orca's working ring (AgentWorkingSpinner): one turn per second in 12 steps. */
+.spin{display:block;box-sizing:border-box;width:8px;height:8px;margin:2px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:pop var(--t-state) var(--ease-out) backwards,spin 1s steps(12,end) infinite}
+.head{display:flex;align-items:center;gap:8px;width:100%;height:24px;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;text-align:left}
+/* The head sits 2px inside the row box; a zero offset lands the ring on the box edge. */
+.head:focus-visible{outline-offset:0}
+.word{transition:color var(--t-state) ease,opacity var(--t-fast) ease}
+.trail:not(.word){transition:opacity var(--t-fast) ease}
+.more{animation:fade var(--t-state) var(--ease-out) backwards}
+
+/* Quick actions: hidden until the row is hovered or holds keyboard focus; always shown on the focused branch's row. */
+.acts{position:absolute;top:4px;right:2px;height:24px;display:flex;align-items:center;gap:2px;opacity:0;pointer-events:none;transition:opacity var(--t-fast) ease}
+.row:hover .acts,.row:focus-within .acts,.row.pinned .acts{opacity:1;pointer-events:auto}
+.row:hover .trail,.row:focus-within .trail{opacity:0}
+.row.pinned .trail{opacity:1}
+.qa{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:#9AA6B1;transition:background-color var(--t-fast) ease,color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.qa:active,.qa.flash{transform:scale(.9);background:rgba(99,182,204,0.2);color:#EEF2F5}
+
+.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;font-size:12.5px;transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.act:active{transform:scale(.97)}
+.act-primary{background:#F2C14E;color:#1A1407;border:0;font-weight:600}
+.act-secondary{background:transparent;color:#F2C14E;border:1px solid rgba(242,193,78,0.34)}
+
+.lane{display:flex;align-items:center;width:100%;height:28px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;text-align:left;transition:background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.lane-run{animation:draw .7s var(--ease-out) backwards}
+.stream{animation:reveal 1.2s var(--ease-out) both}
+.bar{transform-origin:left center;animation:grow .8s var(--ease-out) both}
+.seg{transition:background-color var(--t-fast) ease,color var(--t-fast) ease}
+
+/* A view replays its entrance only on first visit, not on every tab switch. */
+.played .band,.played .row,.played .ico,.played .more,.played .ring,.played .lane-run,.played .stream,.played .bar{animation:none}
+.played .spin{animation:spin 1s steps(12,end) infinite}
+
+.chip,.tool{transition:background-color var(--t-fast) ease,color var(--t-fast) ease,border-color var(--t-fast) ease,opacity var(--t-fast) ease}
+@media (hover:hover) and (pointer:fine){
+  .row:hover{background-color:rgba(217,224,230,0.035)}
+  /* !important: chip and tool colours are set inline per state. */
+  .chip[aria-pressed="false"]:hover{border-color:#3A4652 !important}
+  .tool:hover{color:#EEF2F5 !important;border-color:#3A4652 !important}
+  .tab[aria-selected="false"]:hover{color:#C3CCD4 !important}
+  .qa:hover{background:rgba(217,224,230,0.08);color:#EEF2F5}
+  .act-primary:hover{background:#F6CE6C}
+  .act-secondary:hover{background:rgba(242,193,78,0.08);border-color:rgba(242,193,78,0.55)}
+  .lane[aria-pressed="false"]:hover{background:rgba(217,224,230,0.035)}
+  .seg[aria-pressed="false"]:hover{color:#D9E0E6 !important}
+}
+@media (prefers-reduced-motion: reduce){
+  .band,.current,.ring,.row,.ico,.spin,.more,.lane-run,.stream,.bar,.played .spin{animation:none}
+  .view{animation:fade 200ms ease backwards}
+  .band,.current,.row{transition:opacity var(--t-state) ease}
+  .qa,.act{transition:background-color var(--t-fast) ease,color var(--t-fast) ease}
+  .qa:active,.qa.flash,.act:active{transform:none}
+  .spin{border-top-color:currentColor}
+}
+
+/* Shell: tabs, run header, states, toast. Sidebar is 320 to 420 px wide, designed at 380. */
+#app{height:100%}
+.shell{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+.tabs{padding:8px 16px 0;display:flex;gap:16px;border-bottom:1px solid #1E252D;flex:none}
+.tab{background:transparent;border:0;border-bottom:2px solid transparent;padding:6px 0 8px;color:#7D8A96;font-weight:400}
+.tab[aria-selected="true"]{border-bottom-color:#63B6CC;color:#EEF2F5;font-weight:600}
+
+.runhead{padding:12px 16px 8px;display:flex;flex-direction:column;gap:8px;flex:none}
+.titlerow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.runpick{display:inline-flex;align-items:center;gap:6px;min-width:0;height:30px;margin:0 0 0 -8px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:#EEF2F5;font-size:17px;font-weight:600;letter-spacing:-0.01em}
+.runpick svg{flex:none}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.elapsed{flex:none;font-size:12px;color:#7D8A96}
+.runmenu{position:absolute;top:34px;left:-8px;right:-8px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:4px;background:#151A20;border:1px solid #2E3944;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,0.5);animation:fade var(--t-fast) ease backwards}
+.runopt{display:flex;align-items:center;gap:8px;width:100%;height:30px;margin:0;padding:0 8px;border:0;border-radius:6px;text-align:left;font-size:13px;color:#D9E0E6;background:transparent;transition:background-color var(--t-fast) ease}
+.runopt[aria-selected="true"]{background:#1B232B}
+@media (hover:hover) and (pointer:fine){.runopt[aria-selected="false"]:hover{background:rgba(217,224,230,0.05)}}
+.dot{flex:none;width:6px;height:6px;border-radius:50%}
+.runopt .note{flex:none;font-size:12px;color:#7D8A96}
+.runopt .note.waits{color:#F2C14E}
+.runopt .tok{flex:none;width:44px;text-align:right;color:#7D8A96}
+.elsewhere{align-self:flex-start;max-width:100%;box-sizing:border-box;height:26px;padding:0 10px;font-size:12px;gap:4px}
+.elsewhere .dot{margin-right:2px}
+.elsewhere .ellipsis{min-width:0}
+
+.totals{display:flex;flex-direction:column;gap:4px}
+.totalrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;white-space:nowrap}
+.total{font-size:22px;line-height:28px;font-weight:500;letter-spacing:-0.02em;color:#EEF2F5}
+.muted{font-size:12px;color:#7D8A96}
+.rates{margin-left:auto;display:flex;align-items:baseline;gap:8px}
+.rate{font-size:12px;color:#63B6CC}
+.models{display:flex;gap:12px;font-size:11px;line-height:16px;color:#7D8A96;white-space:nowrap;overflow:hidden}
+.models b{font-weight:400;color:#A9B4BE}
+
+.state{padding:24px 16px;color:#9AA6B1;line-height:20px}
+.banner{margin:12px 16px 0;padding:10px 12px;border-radius:8px;border:1px solid rgba(229,83,75,0.4);background:rgba(229,83,75,0.08);color:#F0A39C;font-size:12.5px;line-height:18px;flex:none}
+.banner ul{margin:4px 0 0;padding-left:18px}
+
+.toast{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10;padding:8px 12px;border-radius:8px;background:#1B232B;border:1px solid #2E3944;box-shadow:0 10px 28px rgba(0,0,0,0.5);color:#D9E0E6;font-size:12.5px;line-height:18px;animation:rise var(--t-state) var(--ease-out) backwards}
+.toast.bad{border-color:rgba(229,83,75,0.5);color:#F0A39C}
+@media (prefers-reduced-motion: reduce){.runmenu,.toast{animation:none}}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent River preview</title>
+<link rel="stylesheet" href="../panel/style.css">
+<link rel="stylesheet" href="../panel/flow.css">
+<link rel="stylesheet" href="../panel/timeline.css">
+<style>
+  /* The sidebar is 320 to 420 px wide; ?width= picks one. */
+  #app{width:var(--w,380px);border-right:1px solid #1E252D}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  // A fake window.orca: plugin.request answers from dev/fixtures/<name>.json (?fixture=flow).
+  // Fixture times are fixed epochs, so every time field is shifted by Date.now() - snapshot.at.
+  // window.preview.emit(name, payload) plays a worker post, e.g. a new snapshot on 'river.changed'.
+  (() => {
+    const params = new URLSearchParams(location.search)
+    const fixture = params.get('fixture') || 'flow'
+    if (params.get('width')) document.documentElement.style.setProperty('--w', params.get('width') + 'px')
+    const TIME_KEYS = new Set(['at', 'createdAt', 'startedAt', 'endedAt', 'waitingSince'])
+    const shift = (v, by) => {
+      if (Array.isArray(v)) return v.map((x) => shift(x, by))
+      if (!v || typeof v !== 'object') return v
+      const out = {}
+      for (const [k, x] of Object.entries(v)) out[k] = TIME_KEYS.has(k) && typeof x === 'number' ? x + by : shift(x, by)
+      return out
+    }
+    let loaded
+    const load = () => (loaded ??= fetch('./fixtures/' + fixture + '.json')
+      .then((r) => { if (!r.ok) throw new Error('No fixture ' + fixture + ' (' + r.status + ')'); return r.json() })
+      .then((s) => shift(s, Date.now() - s.at)))
+    const listeners = new Map()
+    const actions = {
+      readOutput: (req) => ({ ok: true, message: 'Output read', output: 'Preview output of ' + req.agentId + '\nlast line' }),
+      stop: (req) => ({ ok: false, error: 'Preview: worker-stop failed for ' + req.agentId }),
+    }
+    window.orca = Object.freeze({
+      plugin: {
+        async request(name, input) {
+          console.info('[preview] request', name, input)
+          if (name === 'river.snapshot') return load()
+          if (name === 'river.pickRun') return { ...(await load()), at: Date.now() }
+          if (name === 'river.action') return (actions[input.action] || ((req) => ({ ok: true, message: 'Preview: ' + req.action + ' ' + req.agentId })))(input)
+          throw Object.assign(new Error('No handler for ' + name), { code: 'unknown_method' })
+        },
+        on(name, fn) {
+          if (!listeners.has(name)) listeners.set(name, new Set())
+          listeners.get(name).add(fn)
+          return { dispose: () => listeners.get(name).delete(fn) }
+        },
+      },
+    })
+    window.preview = { emit: (name, payload) => listeners.get(name)?.forEach((fn) => fn(payload)), load }
+  })()
+</script>
+<script type="module" src="../panel/app.js"></script>
+</body>
+</html>
