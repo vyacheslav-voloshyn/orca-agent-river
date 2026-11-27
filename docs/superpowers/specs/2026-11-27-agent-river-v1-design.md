@@ -254,8 +254,9 @@ after the run. Every action check ran inside the plugin worker (`orca plugin dev
 not from an agent shell. Throwaway run: `run_5703766fb776` ("Agent River spike (throwaway)"),
 coordinated by an Orca terminal (`term_7f940282-…`), left in the database with its two probe
 dispatches (`ctx_b933a0ae07df` completed, `ctx_1c8e082d8369` stopped, shown as `failed`). Checks h, j and k needed the
-author, who was not available; their unconfirmed parts are listed below. Task 20 confirms h and j
-live; k stays degraded until a live permission prompt confirms it.
+author, who was not available; their unconfirmed parts are listed below. Task 20 could not confirm
+h, j or k either: Orca runs under Wayland, where `orca computer` sends no synthetic clicks, and no CLI
+closes or reopens a chat tab or changes a chat's permission mode. They wait for the author.
 
 - **a. Panel: pass.** `<script type="module">` with a relative ES import, `@font-face` from a local
   woff2 (`document.fonts.check` true under a family name the system does not have), the mockup's
@@ -307,8 +308,9 @@ live; k stays degraded until a live permission prompt confirms it.
   `position`) holds one row per open chat tab, `session_id` = Orca session id. When the first probe
   worker finished and Orca closed its chat, its row disappeared within one 2 s poll; a new chat
   added its row. Reopening a closed chat by hand was not observed: the author was not available.
-  Decision: keep the condition (Orca session id has a row); Task 20 confirms that a reopened
-  coordinator chat brings its row back, and the activity condition covers a run meanwhile.
+  Decision: keep the condition (Orca session id has a row); the activity condition covers a run
+  meanwhile. Task 20 saw the open coordinator chat's row and the rows of finished workers gone; a
+  reopened coordinator chat bringing its row back is still unconfirmed.
 - **i. Panel visibility signal: fail.** Switching the right sidebar to Explorer or closing it
   (`commands.run` `sidebar.explorer.toggle`, `sidebar.right.toggle`) destroys the panel frame:
   no `visibilitychange`, `pagehide` or `blur` reaches the logs, and a `plugin.request` held open by
@@ -321,15 +323,16 @@ live; k stays degraded until a live permission prompt confirms it.
   <key> --panel spike --json` run from the worker answered `{ pluginKey, kind: "panel", panelId,
   title }` in 191 ms and showed the panel, also after the sidebar was switched away or closed. The
   click on the status bar item itself was not confirmed by the author. Decision: the status bar
-  command runs `plugin open <key> --panel river` with the key from `plugin list`; Task 20 confirms
-  the click.
+  command runs `plugin open <key> --panel river` with the key from `plugin list`. The click itself
+  is still unconfirmed (Task 20 had no way to click on Wayland).
 - **k. Approval id for Deny: not run.** Orca launches Claude workers in bypass mode (a probe worker
   ran `touch` outside the repo with no prompt), neither `worker-start` nor `agent launch` takes a
   permission mode, and the author was not available to switch a worker chat to Default. The database
   holds no `msg_stop_%` message at all, so the payload shape is unverified. By g, `deny` will need
   `--from` = the run's coordinator handle. Decision: Deny degrades to Open chat (branch point) until
   a live prompt confirms `approval.approvalId`, `approval.state`, `approval.worker.dispatchId` and
-  the `deny` call.
+  the `deny` call. In Task 20 a bypass-mode worker also wrote into `.claude/` with the Write tool without
+  a prompt.
 - **l. `agents.list` covers chats: pass.** `workspace.list` (37 rows, ids `identity:wt2:local:<uuid>`),
   then `agents.list({ workspaceId })` per row returns chats as `{ terminalId: null, title: null,
   agent: "claude", state, stateStartedAt, sessionId, task: { title } | null }`. `sessionId` is
