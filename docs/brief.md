@@ -80,8 +80,11 @@ The closest existing work is the community Orca plugin `chandraliuswanto/orca-su
 
 ## Open questions and risks
 
-1. Nothing has been rendered in a live Orca yet; the first spike should load an html panel with the river and a worker posting fake data, then `orca plugin shot` it.
-2. Does Orca's session id match Claude's session id? No; the join goes through `agent-session-domain.db` (see the v1 design).
-3. The orchestration.db schema is internal. The worker needs a thin, versioned reader that fails loudly.
-4. Transcripts can be large: read incrementally from the last byte offset, never re-read whole files on every tick.
-5. Reply, stop and retry go through `orca orchestration` commands; each needs checking.
+Answered by the spike and v1; details in "Spike findings (2026-11-27)" of
+`docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`.
+
+1. Nothing has been rendered in a live Orca yet. Answered by spike check a: an html panel with inline SVG, CSS animation and a local font renders, and `orca plugin shot` captures it.
+2. Does Orca's session id match Claude's session id? No; the join goes through `agent-session-domain.db` (design, "Joining Orca sessions to Claude transcripts"; spike checks c and l show the host events carry Claude's id).
+3. The orchestration.db schema is internal. v1 has one read-only reader per database that checks the columns it uses at start and reports a missing one in the panel (design, "Errors"); spike check b confirmed both databases read cleanly while Orca writes them.
+4. Transcripts can be large. v1 reads them incrementally from the last byte offset and watches only live agents (design, "Update loop").
+5. Reply, stop and retry go through `orca orchestration` commands. Spike checks e and g settle the sender (`--from`); Deny stays off until a live permission prompt confirms it (check k); Stop has no spike check of its own and is confirmed live in Task 20.
