@@ -262,18 +262,21 @@
       "id": "run_order",
       "objective": "Order export to CSV",
       "waitingCount": 1,
+      "workingCount": 3,
       "tokens": 1073000
     },
     {
       "id": "run_auth",
       "objective": "Auth token refresh",
       "waitingCount": 1,
+      "workingCount": 2,
       "tokens": 412000
     },
     {
       "id": "run_docs",
       "objective": "Docs site search",
       "waitingCount": 0,
+      "workingCount": 1,
       "tokens": 96000
     }
   ]

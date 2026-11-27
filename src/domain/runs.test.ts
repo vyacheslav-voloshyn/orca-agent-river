@@ -224,7 +224,7 @@ test('runs list puts Needs-you runs first', () => {
   const w = threeRuns()
   w.orcaStates.set('cW-r3', state('working'))
   const s = buildSnapshot(w, NOW, OPTS)
-  assert.deepEqual(s.runs.map((r) => [r.id, r.waitingCount]), [['r2', 1], ['r1', 0], ['r3', 0]])
+  assert.deepEqual(s.runs.map((r) => [r.id, r.waitingCount, r.workingCount]), [['r2', 1, 0], ['r1', 0, 2], ['r3', 0, 0]])
   assert.equal(s.runs[0].objective, 'Objective r2')
   assert.equal(s.runs[0].tokens, 2000)
 })

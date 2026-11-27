@@ -348,6 +348,7 @@
       "id": "run_asks",
       "objective": "CSV import and export",
       "waitingCount": 4,
+      "workingCount": 3,
       "tokens": 818000
     }
   ]

@@ -42,8 +42,27 @@ export function buildSnapshot(world: World, now: number, opts: SnapshotOptions):
     built[0]
   const runs: RunSummary[] = [...built]
     .sort((a, b) => Number(b.view.waitingCount > 0) - Number(a.view.waitingCount > 0))
-    .map(({ view }) => ({ id: view.id, objective: view.objective, waitingCount: view.waitingCount, tokens: view.tokens }))
+    .map(({ view }) => ({
+      id: view.id, objective: view.objective, waitingCount: view.waitingCount,
+      workingCount: view.agents.filter((a) => a.status === 'working').length, tokens: view.tokens
+    }))
   return { at: now, run: shown?.view ?? null, runs, error: opts.error, cliFound: opts.cliFound, sendSupported: opts.sendSupported }
+}
+
+export type StatusBarItem = { visible: boolean; text?: string; tone?: 'neutral' | 'warning' | 'danger' }
+
+// Counts over every live run, not only the shown one. A live run with nobody working or waiting
+// still shows, so the item does not vanish while a run is open.
+export function statusBarItem(s: Snapshot): StatusBarItem {
+  if (s.error) return { visible: true, text: 'river ?', tone: 'danger' }
+  if (s.runs.length === 0) return { visible: false }
+  const needs = s.runs.reduce((n, r) => n + r.waitingCount, 0)
+  const working = s.runs.reduce((n, r) => n + r.workingCount, 0)
+  const parts: string[] = []
+  if (needs > 0) parts.push(`${needs} ${needs === 1 ? 'needs' : 'need'} you`)
+  if (working > 0) parts.push(`${working} working`)
+  if (parts.length === 0) parts.push(s.runs.length === 1 ? '1 live run' : `${s.runs.length} live runs`)
+  return { visible: true, text: parts.join(' · '), tone: needs > 0 ? 'warning' : 'neutral' }
 }
 
 type BuiltRun = { view: RunView; lastActivity: number; waitingSince: number | null; workspaceId: string | null }

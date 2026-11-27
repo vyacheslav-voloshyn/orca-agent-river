@@ -1,11 +1,10 @@
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
   ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World
 } from './domain/types.ts'
-import { buildSnapshot, isLive } from './domain/runs.ts'
+import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
 import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
@@ -19,7 +18,6 @@ import { startOrcaSource } from './sources/orca.ts'
 
 const ORCA_DIR = join(homedir(), '.config', 'orca')
 const PROJECTS_DIR = join(homedir(), '.claude', 'projects')
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
@@ -188,12 +186,22 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   let lastKey = ''
+  let lastItem = ''
   let lastPostAt = 0
   let timer: ReturnType<typeof setTimeout> | null = null
 
   function publish(): void {
     timer = null
     const s = snapshot()
+    const item = statusBarItem(s)
+    const itemKey = JSON.stringify(item)
+    if (itemKey !== lastItem) {
+      lastItem = itemKey
+      orca.host.call('statusBar.update', { id: 'river', ...item }).catch((err: unknown) => {
+        lastItem = ''
+        orca.log(`statusBar.update: ${String(err)}`)
+      })
+    }
     const { at: _at, ...rest } = s
     const key = JSON.stringify(rest)
     if (key === lastKey) return
@@ -252,9 +260,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   // The worker API carries no plugin key (spike j); `plugin list` names it, `local.agent-river`
   // for a development folder.
   async function pluginKey(cli: string): Promise<string | null> {
-    const { plugins } = (await runCli(cli, ['plugin', 'list'])) as { plugins: { pluginKey: string; source?: unknown }[] }
-    const ours = plugins.filter((p) => p.pluginKey.endsWith('.agent-river'))
-    return (ours.find((p) => JSON.stringify(p.source ?? '').includes(ROOT)) ?? ours[0])?.pluginKey ?? null
+    const { plugins } = (await runCli(cli, ['plugin', 'list'])) as { plugins: { pluginKey: string }[] }
+    return plugins.find((p) => p.pluginKey.endsWith('.agent-river'))?.pluginKey ?? null
   }
 
   const subs = [
@@ -266,7 +273,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       schedule()
       return snapshot()
     }),
-    orca.panels.handle('river.action', (input: unknown) => act(input as ActionRequest)),
+    orca.panels.handle('river.action', (input: unknown) => {
+      const r = input as Partial<ActionRequest> | null
+      if (!r || typeof r.action !== 'string' || typeof r.runId !== 'string' || typeof r.agentId !== 'string') {
+        return { ok: false, error: 'Malformed action request.' }
+      }
+      return act(r as ActionRequest)
+    }),
     orca.commands.register('agentRiver.open', async () => {
       const cli = findCli(cliPath)
       if (!cli) throw new Error('Orca CLI not found. Set "Orca CLI path" in the plugin settings.')
