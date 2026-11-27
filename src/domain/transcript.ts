@@ -1,0 +1,142 @@
+import type { ModelUsage, TranscriptSummary } from './types.ts'
+import { addUsage, modelFamily, shownTokens } from './usage.ts'
+import { stepText, textStep } from './steps.ts'
+import { toMs } from './time.ts'
+
+// One parsed JSONL line of a Claude Code transcript. Only the fields read here are typed; every
+// one may be missing, since the file mixes many line types (attachment, system, queue-operation...).
+export type Entry = {
+  type?: unknown
+  timestamp?: unknown
+  cwd?: unknown
+  message?: {
+    id?: unknown
+    model?: unknown
+    usage?: unknown
+    content?: unknown
+  }
+}
+
+type Block = { type?: unknown; id?: unknown; name?: unknown; input?: unknown; text?: unknown; tool_use_id?: unknown; is_error?: unknown }
+
+const RATE_WINDOW_MS = 120_000
+
+export function emptySummary(): TranscriptSummary {
+  return {
+    cwd: null,
+    usage: {},
+    byMessage: {},
+    model: null,
+    firstAt: null,
+    lastOutputAt: null,
+    step: null,
+    ask: null,
+    erroredToolUseIds: [],
+    spawnedToolUseIds: [],
+  }
+}
+
+export function parseLine(line: string): Entry | null {
+  let v: unknown
+  try {
+    v = JSON.parse(line)
+  } catch {
+    return null
+  }
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Entry) : null
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v ? v : null
+}
+
+function count(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+}
+
+// Only the four top-level counters: `usage.iterations` and `usage.cache_creation` repeat the same
+// tokens broken down differently and must not be added again.
+function toModelUsage(u: unknown): ModelUsage {
+  const r = u && typeof u === 'object' ? (u as Record<string, unknown>) : {}
+  return {
+    input: count(r.input_tokens),
+    output: count(r.output_tokens),
+    cacheRead: count(r.cache_read_input_tokens),
+    cacheCreation: count(r.cache_creation_input_tokens),
+  }
+}
+
+function negate(m: ModelUsage): ModelUsage {
+  return { input: -m.input, output: -m.output, cacheRead: -m.cacheRead, cacheCreation: -m.cacheCreation }
+}
+
+function blocks(content: unknown): Block[] {
+  return Array.isArray(content) ? content.filter((b): b is Block => !!b && typeof b === 'object') : []
+}
+
+function firstQuestion(input: unknown): string | null {
+  const qs = input && typeof input === 'object' ? (input as { questions?: unknown }).questions : null
+  if (!Array.isArray(qs) || qs.length === 0 || !qs[0] || typeof qs[0] !== 'object') return null
+  const q = (qs[0] as { question?: unknown }).question
+  return typeof q === 'string' && q.trim() ? q.trim() : null
+}
+
+export function applyEntry(s: TranscriptSummary, e: Entry): TranscriptSummary {
+  const next: TranscriptSummary = { ...s }
+
+  const at = typeof e.timestamp === 'string' ? toMs(e.timestamp) : null
+  if (at !== null) {
+    if (next.firstAt === null || at < next.firstAt) next.firstAt = at
+    if (next.lastOutputAt === null || at > next.lastOutputAt) next.lastOutputAt = at
+  }
+  if (next.cwd === null) next.cwd = str(e.cwd)
+
+  const msg = e.message && typeof e.message === 'object' ? e.message : null
+  if (!msg) return next
+
+  if (e.type === 'assistant') {
+    const family = typeof msg.model === 'string' ? modelFamily(msg.model) : null
+    const id = str(msg.id)
+    // Claude Code writes each content block of one API message as its own line and repeats the
+    // message's usage on each, so usage is kept per message id and the latest line replaces it.
+    if (family && id) {
+      const m = toModelUsage(msg.usage)
+      const prev = s.byMessage[id]
+      let usage = prev ? addUsage(s.usage, prev.family, negate(prev.usage)) : s.usage
+      usage = addUsage(usage, family, m)
+      next.usage = usage
+      next.byMessage = { ...s.byMessage, [id]: { family, usage: m, at: at ?? prev?.at ?? 0 } }
+    }
+    if (family) next.model = family
+
+    for (const b of blocks(msg.content)) {
+      if (b.type === 'text') {
+        const t = typeof b.text === 'string' ? textStep(b.text) : ''
+        if (t) next.step = t
+      } else if (b.type === 'tool_use' && typeof b.name === 'string') {
+        next.step = stepText({ name: b.name, input: b.input }, next.cwd)
+        const toolUseId = str(b.id)
+        if (!toolUseId) continue
+        if (b.name === 'Agent' || b.name === 'Task') next.spawnedToolUseIds = [...next.spawnedToolUseIds, toolUseId]
+        if (b.name === 'AskUserQuestion') next.ask = { toolUseId, text: firstQuestion(b.input) ?? next.step }
+      }
+    }
+  } else if (e.type === 'user') {
+    for (const b of blocks(msg.content)) {
+      if (b.type !== 'tool_result') continue
+      const toolUseId = str(b.tool_use_id)
+      if (!toolUseId) continue
+      if (b.is_error === true) next.erroredToolUseIds = [...next.erroredToolUseIds, toolUseId]
+      if (next.ask?.toolUseId === toolUseId) next.ask = null
+    }
+  }
+  return next
+}
+
+export function rateKPerMin(s: TranscriptSummary, now: number): number {
+  let tokens = 0
+  for (const m of Object.values(s.byMessage)) {
+    if (m.at > now - RATE_WINDOW_MS && m.at <= now) tokens += shownTokens(m.usage)
+  }
+  return tokens / 1000 / (RATE_WINDOW_MS / 60_000)
+}

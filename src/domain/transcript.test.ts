@@ -1,0 +1,160 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { applyEntry, emptySummary, parseLine, rateKPerMin } from './transcript.ts'
+import type { TranscriptSummary } from './types.ts'
+
+const T0 = Date.parse('2026-11-27T10:00:00.000Z')
+const iso = (ms: number) => new Date(ms).toISOString()
+
+function usage(output: number, input = 0, cacheRead = 0, cacheCreation = 0) {
+  return { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: cacheCreation }
+}
+
+function assistant(opts: { id: string; model?: string; at?: number; usage?: object; content?: unknown[] }): string {
+  return JSON.stringify({
+    type: 'assistant',
+    timestamp: iso(opts.at ?? T0),
+    message: { id: opts.id, model: opts.model ?? 'claude-sonnet-5-5', role: 'assistant', usage: opts.usage ?? usage(1), content: opts.content ?? [] },
+  })
+}
+
+function user(content: unknown, at = T0): string {
+  return JSON.stringify({ type: 'user', timestamp: iso(at), message: { role: 'user', content } })
+}
+
+function replay(lines: string[]): TranscriptSummary {
+  let s = emptySummary()
+  for (const line of lines) {
+    const e = parseLine(line)
+    if (e) s = applyEntry(s, e)
+  }
+  return s
+}
+
+test('usage of one message split over lines counts once, last line wins', () => {
+  const s = replay([
+    assistant({ id: 'msg_1', usage: usage(10, 3, 100, 50), content: [{ type: 'thinking', thinking: '' }] }),
+    assistant({ id: 'msg_1', usage: usage(25, 3, 100, 50), content: [{ type: 'text', text: 'Hi' }] }),
+  ])
+  assert.deepEqual(s.usage.Sonnet, { input: 3, output: 25, cacheRead: 100, cacheCreation: 50 })
+})
+
+test('usage sums across messages and splits by family', () => {
+  const s = replay([
+    assistant({ id: 'msg_1', model: 'claude-opus-5-5', usage: usage(10, 1) }),
+    assistant({ id: 'msg_2', model: 'claude-opus-5-5', usage: usage(20, 2) }),
+    assistant({ id: 'msg_3', model: 'claude-haiku-5-5', usage: usage(5) }),
+  ])
+  assert.deepEqual(Object.keys(s.usage).sort(), ['Haiku', 'Opus'])
+  assert.equal(s.usage.Opus.output, 30)
+  assert.equal(s.usage.Opus.input, 3)
+  assert.equal(s.usage.Haiku.output, 5)
+  assert.equal(s.model, 'Haiku')
+})
+
+test('synthetic model lines add no usage', () => {
+  const s = replay([
+    assistant({ id: 'msg_1', model: 'claude-opus-5-5', usage: usage(10) }),
+    assistant({ id: 'msg_2', model: '<synthetic>', usage: usage(99), content: [{ type: 'text', text: 'API Error' }] }),
+  ])
+  assert.deepEqual(Object.keys(s.usage), ['Opus'])
+  assert.equal(s.usage.Opus.output, 10)
+  assert.equal(s.model, 'Opus')
+})
+
+test('lastOutputAt follows the newest line of any type, firstAt the oldest', () => {
+  const s = replay([
+    JSON.stringify({ type: 'session-owner' }),
+    user('go', T0),
+    assistant({ id: 'msg_1', at: T0 + 1000 }),
+    JSON.stringify({ type: 'system', timestamp: iso(T0 + 5000) }),
+    JSON.stringify({ type: 'attachment', timestamp: 'not a time' }),
+  ])
+  assert.equal(s.firstAt, T0)
+  assert.equal(s.lastOutputAt, T0 + 5000)
+})
+
+test('cwd comes from the first line that has one', () => {
+  const s = replay([
+    JSON.stringify({ type: 'system' }),
+    JSON.stringify({ type: 'user', cwd: '/repo/a', timestamp: iso(T0), message: { content: 'x' } }),
+    JSON.stringify({ type: 'user', cwd: '/repo/b', timestamp: iso(T0), message: { content: 'y' } }),
+  ])
+  assert.equal(s.cwd, '/repo/a')
+})
+
+test('step is the latest tool call, else the first line of the latest text', () => {
+  const read = { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/repo/src/a.ts' } }
+  const a = replay([
+    JSON.stringify({ type: 'user', cwd: '/repo', timestamp: iso(T0), message: { content: 'go' } }),
+    assistant({ id: 'msg_1', content: [read] }),
+    assistant({ id: 'msg_2', content: [{ type: 'text', text: 'Done.\nMore detail.' }] }),
+  ])
+  assert.equal(a.step, 'Done.')
+  const b = replay([
+    JSON.stringify({ type: 'user', cwd: '/repo', timestamp: iso(T0), message: { content: 'go' } }),
+    assistant({ id: 'msg_1', content: [{ type: 'text', text: 'Let me look.' }] }),
+    assistant({ id: 'msg_1', content: [read] }),
+    assistant({ id: 'msg_2', content: [{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: '  ' }] }),
+  ])
+  assert.equal(b.step, 'Reading src/a.ts')
+})
+
+test('AskUserQuestion sets ask and its tool_result clears it', () => {
+  const ask = { type: 'tool_use', id: 'toolu_q', name: 'AskUserQuestion', input: { questions: [{ question: 'Which DB?', options: [] }] } }
+  const open = replay([assistant({ id: 'msg_1', content: [ask] })])
+  assert.deepEqual(open.ask, { toolUseId: 'toolu_q', text: 'Which DB?' })
+  assert.equal(open.step, 'Which DB?')
+  const other = applyEntry(open, parseLine(user([{ type: 'tool_result', tool_use_id: 'toolu_x', content: 'ok' }]))!)
+  assert.notEqual(other.ask, null)
+  const answered = applyEntry(open, parseLine(user([{ type: 'tool_result', tool_use_id: 'toolu_q', content: 'Postgres' }]))!)
+  assert.equal(answered.ask, null)
+})
+
+test('tool_result with is_error is recorded by tool_use id', () => {
+  const s = replay([
+    user([{ type: 'tool_result', tool_use_id: 'toolu_ok', content: 'fine' }]),
+    user([{ type: 'tool_result', tool_use_id: 'toolu_bad', content: 'boom', is_error: true }]),
+    user('plain prompt text'),
+  ])
+  assert.deepEqual(s.erroredToolUseIds, ['toolu_bad'])
+})
+
+test('Agent and Task tool calls are recorded as spawned', () => {
+  const s = replay([
+    assistant({
+      id: 'msg_1',
+      content: [
+        { type: 'tool_use', id: 'toolu_a', name: 'Agent', input: { description: 'scan' } },
+        { type: 'tool_use', id: 'toolu_b', name: 'Bash', input: { command: 'ls' } },
+      ],
+    }),
+    assistant({ id: 'msg_2', content: [{ type: 'tool_use', id: 'toolu_t', name: 'Task', input: { description: 'old' } }] }),
+  ])
+  assert.deepEqual(s.spawnedToolUseIds, ['toolu_a', 'toolu_t'])
+})
+
+test('malformed JSON line parses to null and changes nothing', () => {
+  assert.equal(parseLine('{"type":"assistant",'), null)
+  assert.equal(parseLine(''), null)
+  assert.equal(parseLine('42'), null)
+  const s = replay(['{"type":"assistant",', 'null'])
+  assert.deepEqual(s, emptySummary())
+})
+
+test('applyEntry leaves its input summary unchanged', () => {
+  const before = replay([assistant({ id: 'msg_1', usage: usage(10) })])
+  const copy = structuredClone(before)
+  applyEntry(before, parseLine(assistant({ id: 'msg_1', usage: usage(30) }))!)
+  applyEntry(before, parseLine(assistant({ id: 'msg_2', content: [{ type: 'tool_use', id: 't', name: 'Agent', input: {} }] }))!)
+  assert.deepEqual(before, copy)
+})
+
+test('rateKPerMin counts shown tokens of messages in the last 120 s', () => {
+  const now = T0 + 600_000
+  const s = replay([
+    assistant({ id: 'msg_old', at: now - 300_000, usage: usage(9000) }),
+    assistant({ id: 'msg_new', at: now - 30_000, usage: usage(1000, 2000, 50_000, 3000) }),
+  ])
+  assert.equal(rateKPerMin(s, now), 3.0)
+})
