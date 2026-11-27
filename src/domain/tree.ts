@@ -1,0 +1,144 @@
+import type { AgentKind, DispatchRow, RunRow, SubagentMeta } from './types.ts'
+
+export type TreeNode = {
+  id: string; kind: AgentKind; parentId: string | null; depth: number
+  dispatches: DispatchRow[]           // root first, follow-ups after, oldest to newest; [] for coordinator and subagents
+  // A superseded node gives its session to the later node and carries null, so the session's
+  // transcripts and subagents are joined once.
+  orcaSessionId: string | null
+  subagent: { meta: SubagentMeta; claudeSessionId: string } | null
+  superseded: boolean
+}
+
+type SubagentEntry = { meta: SubagentMeta; claudeSessionId: string; spawned: string[] }
+
+const MAX_WALK = 64
+
+const byStart = (a: DispatchRow, b: DispatchRow) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+// Returns the run's nodes in depth-first pre-order, siblings by start time.
+export function buildTree(
+  run: RunRow,
+  dispatches: DispatchRow[],
+  subagentsOf: (orcaSessionId: string) => SubagentEntry[]
+): TreeNode[] {
+  const rows = [...dispatches].sort(byStart)
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const rootOf = (id: string): string => {
+    let cur = id
+    for (let i = 0; i < MAX_WALK; i++) {
+      const prev = byId.get(cur)?.followUpOfDispatchId
+      if (!prev || !byId.has(prev)) return cur
+      cur = prev
+    }
+    return cur
+  }
+  // Orca's schema: a creator equal to the assignee is a self-dispatch, which adds no nesting depth.
+  const isSelf = (r: DispatchRow) => r.creatorOrcaSessionId !== null && r.creatorOrcaSessionId === r.assigneeOrcaSessionId
+  const ignored = (r: DispatchRow) => isSelf(r) || isSelf(byId.get(rootOf(r.id))!)
+
+  const coordinator: TreeNode = {
+    id: `c:${run.id}`, kind: 'coordinator', parentId: null, depth: 0, dispatches: [],
+    orcaSessionId: run.coordinatorOrcaSessionId, subagent: null, superseded: false
+  }
+  const nodes = new Map<string, TreeNode>([[coordinator.id, coordinator]])
+  const workers: TreeNode[] = [] // in start order
+  for (const r of rows) {
+    if (ignored(r)) continue
+    const id = `d:${rootOf(r.id)}`
+    let node = nodes.get(id)
+    if (!node) {
+      node = { id, kind: 'worker', parentId: null, depth: 0, dispatches: [], orcaSessionId: null, subagent: null, superseded: false }
+      nodes.set(id, node)
+      workers.push(node)
+    }
+    node.dispatches.push(r)
+    node.orcaSessionId = r.assigneeOrcaSessionId ?? node.orcaSessionId
+  }
+
+  // Two unrelated dispatches on one session: the later one is the node, the earlier ones are shown done.
+  const holder = new Map<string, TreeNode>()
+  if (coordinator.orcaSessionId) holder.set(coordinator.orcaSessionId, coordinator)
+  for (const node of workers) {
+    const s = node.orcaSessionId
+    if (!s) continue
+    const earlier = holder.get(s)
+    if (earlier && earlier.kind === 'worker') {
+      earlier.superseded = true
+      earlier.orcaSessionId = null
+    }
+    if (earlier?.kind !== 'coordinator') holder.set(s, node)
+  }
+
+  const nodeOf = (dispatchId: string): TreeNode | undefined => {
+    const r = byId.get(dispatchId)
+    if (!r) return undefined
+    if (ignored(r)) return r.assigneeOrcaSessionId ? holder.get(r.assigneeOrcaSessionId) : undefined
+    return nodes.get(`d:${rootOf(r.id)}`)
+  }
+
+  const parent = new Map<string, string>()
+  for (const node of workers) {
+    const creator = node.dispatches[0].creatorDispatchId
+    const p = creator ? nodeOf(creator) : undefined
+    parent.set(node.id, p && p !== node ? p.id : coordinator.id)
+  }
+
+  const subagentNodes: TreeNode[] = []
+  const seen = new Set<string>()
+  for (const owner of [coordinator, ...workers]) {
+    if (!owner.orcaSessionId) continue
+    const entries = subagentsOf(owner.orcaSessionId)
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => !seen.has(e.meta.agentId))
+      .sort((a, b) => a.e.meta.spawnDepth - b.e.meta.spawnDepth || a.i - b.i)
+    const spawner = new Map<string, string>()
+    for (const { e } of entries) for (const t of e.spawned) spawner.set(t, `s:${e.meta.agentId}`)
+    for (const { e } of entries) {
+      seen.add(e.meta.agentId)
+      const id = `s:${e.meta.agentId}`
+      const node: TreeNode = {
+        id, kind: 'subagent', parentId: null, depth: 0, dispatches: [], orcaSessionId: null,
+        subagent: { meta: e.meta, claudeSessionId: e.claudeSessionId }, superseded: false
+      }
+      nodes.set(id, node)
+      subagentNodes.push(node)
+      const p = spawner.get(e.meta.toolUseId)
+      parent.set(id, p && p !== id ? p : owner.id)
+    }
+  }
+
+  // Sibling order is insertion order: workers by start time, then subagents by spawn depth and file order.
+  const ordered = [...workers, ...subagentNodes]
+  breakCycles(ordered, parent, coordinator.id)
+  const children = new Map<string, TreeNode[]>()
+  for (const node of ordered) {
+    const p = parent.get(node.id)!
+    node.parentId = p
+    children.set(p, [...(children.get(p) ?? []), node])
+  }
+
+  const out: TreeNode[] = []
+  const walk = (node: TreeNode, depth: number) => {
+    node.depth = depth
+    out.push(node)
+    for (const c of children.get(node.id) ?? []) walk(c, depth + 1)
+  }
+  walk(coordinator, 0)
+  return out
+}
+
+// A node on a parent cycle is cut loose at its earliest member and hung under the root,
+// so the pre-order walk from the root reaches every node.
+function breakCycles(nodes: TreeNode[], parent: Map<string, string>, rootId: string): void {
+  for (const node of nodes) {
+    let cur = parent.get(node.id)
+    for (let i = 0; i <= nodes.length && cur && cur !== rootId; i++) {
+      if (cur === node.id) {
+        parent.set(node.id, rootId)
+        break
+      }
+      cur = parent.get(cur)
+    }
+  }
+}
