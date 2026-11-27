@@ -2,7 +2,7 @@ import type {
   AgentView, DispatchRow, OrcaState, RunRow, RunSummary, RunView, Snapshot, SnapshotError, StatusKey, TranscriptSummary, Usage, World
 } from './types.ts'
 import { deriveStatus } from './status.ts'
-import type { StatusInput } from './status.ts'
+import type { StatusInput, StatusResult } from './status.ts'
 import { buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
 import { rateKPerMin } from './transcript.ts'
@@ -18,14 +18,14 @@ const dispatchActive = (d: DispatchRow) => d.status === 'pending' || d.status ==
 const ended = (s: StatusKey) => s === 'done' || s === 'failed'
 
 // Recent transcript activity keeps a run live even when its coordinator chat has no tab row
-// (spike check h). Open work counts only while the coordinator chat is open; a null coordinator id
-// (none recorded, or a stale generation) cannot be checked, so open work alone keeps the run live.
+// (spike check h). Open work counts only while the coordinator chat is open, so a run whose
+// coordinator id is null (none recorded, or a stale generation) is live from activity alone and an
+// abandoned run with a stuck dispatch ages out.
 export function isLive(world: World, run: RunRow, now: number): boolean {
   const last = lastActivity(world, run)
   if (last !== null && now - last <= ACTIVITY_WINDOW_MS) return true
   const id = run.coordinatorOrcaSessionId
-  const coordinatorOpen = id === null || world.sessions.get(id)?.open === true
-  if (!coordinatorOpen) return false
+  if (id === null || world.sessions.get(id)?.open !== true) return false
   return world.tasks.some((t) => t.runId === run.id && taskOpen(t.status)) ||
     world.dispatches.some((d) => d.runId === run.id && dispatchActive(d))
 }
@@ -70,6 +70,10 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
 
   const runHasOpenTasks = tasks.some((t) => taskOpen(t.status))
   const runDone = tasks.length > 0 && !runHasOpenTasks && !dispatches.some(dispatchActive)
+  const pendingGates = world.gates.filter((g) => g.runId === run.id && g.status === 'pending')
+  const workerTasks = new Set(nodes.flatMap((n) => (n.kind === 'worker' ? [n.dispatches.at(-1)!.taskId] : [])))
+  // A gate on a task no worker node holds would be shown nowhere, so the coordinator carries it.
+  const orphanGate = pendingGates.find((g) => !workerTasks.has(g.taskId)) ?? null
 
   const views = new Map<string, AgentView>()
   const lastOutput = new Map<string, number | null>()
@@ -114,7 +118,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
       subagentErrored: sub !== null && spawner.some((k) => world.transcripts.get(k)?.erroredToolUseIds.includes(sub.meta.toolUseId)),
       orca,
       approval: world.approvals.find((a) => dispatchIds.has(a.dispatchId)) ?? null,
-      gate: last ? world.gates.find((g) => g.taskId === last.taskId && g.status === 'pending') ?? null : null,
+      gate: last ? pendingGates.find((g) => g.taskId === last.taskId) ?? null : node.kind === 'coordinator' ? orphanGate : null,
       openQuestion: world.questions.some((q) => dispatchIds.has(q.dispatchId) && q.status === 'pending'),
       ask: t.newest?.ask?.text ?? null,
       liveChildWorkers: liveWorkers,
@@ -123,7 +127,8 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
       liveSubagents,
       step: t.newest?.step ?? null, now, quietMin
     }
-    const s = deriveStatus(input)
+    const sessionless = node.kind === 'coordinator' && (run.coordinatorOrcaSessionId === null || (!t.found && orca === null))
+    const s = sessionless ? sessionlessCoordinator(input, [...lastOutput.values()]) : deriveStatus(input)
 
     let endedAt: number | null = null
     if (last) endedAt = last.completedAt
@@ -176,6 +181,19 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
     waitingSince: since.length ? Math.max(...since) : null,
     workspaceId: workspaceOf(run.coordinatorOrcaSessionId)
   }
+}
+
+// A coordinator with no session to read (a terminal coordinator, or a null or stale id) has no
+// idle signal, so it never needs the user on its own; only a gate it carries does. Its quiet time
+// counts from the run's newest output, since it has none of its own.
+function sessionlessCoordinator(i: StatusInput, agentOutputs: (number | null)[]): StatusResult {
+  if (i.runDone) return { status: 'done', step: '', ask: null, quietMin: null }
+  if (i.gate) return { status: 'needs', step: i.gate.question, ask: { kind: 'gate', gateId: i.gate.id, text: i.gate.question, options: i.gate.options }, quietMin: null }
+  const n = i.liveChildWorkers.length
+  if (n > 0) return { status: 'blocked', step: n === 1 ? `Waiting for its worker ${i.liveChildWorkers[0]}` : `Waiting for ${n} workers`, ask: null, quietMin: null }
+  const outputs = agentOutputs.filter((x): x is number => x !== null)
+  const last = outputs.length ? Math.max(...outputs) : null
+  return { status: 'quiet', step: 'No transcript', ask: null, quietMin: last === null ? null : Math.floor((i.now - last) / 60_000) }
 }
 
 type Transcripts = {

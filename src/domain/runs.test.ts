@@ -115,13 +115,54 @@ test('coordinator id null: live from activity alone; node shows transcript false
   assert.deepEqual([a.id, a.parentId, a.name, a.status, a.transcript], ['d:A', 'c:r1', 'api-export', 'working', true])
 })
 
-test('coordinator id null: open work keeps the run live without recent activity', () => {
+test('coordinator id null: open work without recent activity is not live', () => {
   const w = oneWorker()
   w.runs = [runRow('r1', null)]
-  assert.equal(isLive(w, w.runs[0], NOW), true)
-  w.tasks[0].status = 'completed'
-  w.dispatches[0].status = 'completed'
   assert.equal(isLive(w, w.runs[0], NOW), false)
+  w.transcripts.set('cA', tx('Sonnet', NOW - 59 * MIN))
+  assert.equal(isLive(w, w.runs[0], NOW), true)
+})
+
+test('a coordinator without a session is never Needs you and counts quiet from the run\'s newest output', () => {
+  const w = oneWorker({ lastAt: NOW - 10_000 })
+  w.runs = [runRow('r1', null)]
+  w.orcaStates.set('cA', state('working'))
+  const coordinator = () => buildSnapshot(w, NOW, OPTS).run!.agents[0]
+  assert.deepEqual([coordinator().status, coordinator().step], ['blocked', 'Waiting for its worker api-export'])
+
+  w.dispatches[0] = { ...w.dispatches[0], status: 'completed', completedAt: NOW - 12 * MIN }
+  w.tasks = [{ ...w.tasks[0], status: 'completed' }, task('t-B', 'r1', 'next')]
+  w.transcripts.set('cA', tx('Sonnet', NOW - 12 * MIN))
+  const c = coordinator()
+  assert.deepEqual([c.status, c.step, c.quietMin, c.ask], ['quiet', 'No transcript', 12, null])
+
+  w.tasks = [w.tasks[0]]
+  assert.equal(coordinator().status, 'done')
+
+  // A known id whose session has no transcript and no Orca state reads the same way.
+  w.runs = [runRow('r1', 'sC')]
+  w.tasks.push(task('t-B', 'r1', 'next'))
+  w.sessions.set('sC', session('sC', ['cC'])[1])
+  w.transcripts.delete('cC')
+  assert.deepEqual([coordinator().status, coordinator().step], ['quiet', 'No transcript'])
+})
+
+test('a pending gate on a task no worker holds is carried by the coordinator', () => {
+  const w = oneWorker({ lastAt: NOW - 10_000 })
+  w.orcaStates.set('cC', state('working'))
+  w.orcaStates.set('cA', state('working'))
+  w.tasks.push(task('t-X', 'r1', 'pick a format', 'pending'))
+  w.gates = [
+    { id: 'g1', runId: 'r1', taskId: 't-X', question: 'CSV or XLSX?', options: ['CSV', 'XLSX'], status: 'pending' },
+    { id: 'g2', runId: 'r1', taskId: 't-A', question: 'Keep the old endpoint?', options: ['yes', 'no'], status: 'pending' }
+  ]
+  const agents = buildSnapshot(w, NOW, OPTS).run!.agents
+  assert.deepEqual(agent(agents, 'c:r1').ask, { kind: 'gate', gateId: 'g1', text: 'CSV or XLSX?', options: ['CSV', 'XLSX'] })
+  assert.equal(agent(agents, 'c:r1').status, 'needs')
+  assert.equal((agent(agents, 'd:A').ask as { gateId: string }).gateId, 'g2')
+
+  w.runs = [runRow('r1', null)]
+  assert.equal(buildSnapshot(w, NOW, OPTS).run!.agents[0].status, 'needs')
 })
 
 // Three live runs with open coordinators: r1 on workspace ws1, r2 on ws2 waiting since NOW-5m,
