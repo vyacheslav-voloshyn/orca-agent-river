@@ -4,28 +4,28 @@
   "boards": {
     "Main.dc.html": {
       "h": 860,
-      "title": "A \u00b7 Live tree",
+      "title": "A · Live tree",
       "w": 380,
       "x": 0,
       "y": 0
     },
     "Stats.dc.html": {
       "h": 860,
-      "title": "C \u00b7 Analytics",
+      "title": "C · Analytics",
       "w": 380,
       "x": 920,
       "y": 0
     },
     "Timeline.dc.html": {
       "h": 860,
-      "title": "B \u00b7 Timeline",
+      "title": "B · Timeline",
       "w": 380,
       "x": 460,
       "y": 0
     },
     "River.dc.html": {
       "h": 860,
-      "title": "Token river \u00b7 Flow",
+      "title": "Token river · Flow",
       "w": 380,
       "x": 0,
       "y": 1300,
@@ -33,7 +33,7 @@
     },
     "Strip.dc.html": {
       "h": 140,
-      "title": "Token river \u00b7 docked strip",
+      "title": "Token river · docked strip",
       "w": 380,
       "x": 460,
       "y": 1300,
@@ -41,17 +41,41 @@
     },
     "Ledger.dc.html": {
       "h": 860,
-      "title": "Token river \u00b7 Ledger",
+      "title": "Token river · Ledger",
       "w": 380,
       "x": 920,
       "y": 1300
     },
     "Flow.dc.html": {
       "h": 900,
-      "title": "v3 \u00b7 Flow, status first",
+      "title": "v3 · Flow, status first",
       "w": 380,
       "x": 0,
       "y": 2510,
+      "is_interactive": true
+    },
+    "RunsDropdown.dc.html": {
+      "h": 900,
+      "title": "A · Runs: dropdown in title",
+      "w": 380,
+      "x": 0,
+      "y": 4030,
+      "is_interactive": true
+    },
+    "RunsChips.dc.html": {
+      "h": 900,
+      "title": "B · Runs: chips",
+      "w": 380,
+      "x": 460,
+      "y": 4030,
+      "is_interactive": true
+    },
+    "RunsStacked.dc.html": {
+      "h": 900,
+      "title": "C · Runs: stacked",
+      "w": 380,
+      "x": 920,
+      "y": 4030,
       "is_interactive": true
     }
   },
@@ -75,7 +99,7 @@
     "t2": {
       "kind": "title1",
       "maxW": 1300,
-      "text": "v2 \u00b7 Token river",
+      "text": "v2 · Token river",
       "w": 240,
       "x": 0,
       "y": 1040
@@ -83,10 +107,18 @@
     "t3": {
       "kind": "title1",
       "maxW": 1300,
-      "text": "v3 \u00b7 Token river, UX pass",
+      "text": "v3 · Token river, UX pass",
       "w": 240,
       "x": 0,
       "y": 2250
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 1300,
+      "text": "v4 · Several coordinators: run switcher",
+      "w": 240,
+      "x": 0,
+      "y": 3770
     }
   },
   "order": [
@@ -96,7 +128,10 @@
     "River.dc.html",
     "Strip.dc.html",
     "Ledger.dc.html",
-    "Flow.dc.html"
+    "Flow.dc.html",
+    "RunsDropdown.dc.html",
+    "RunsChips.dc.html",
+    "RunsStacked.dc.html"
   ],
   "pages": [],
   "title": "Agent Tree Panel"

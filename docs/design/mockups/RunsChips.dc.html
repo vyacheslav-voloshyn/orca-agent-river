@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, Runs: chips</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root{
+  --ease-out: cubic-bezier(.16,1,.3,1);
+  --t-fast: 160ms;
+  --t-state: 280ms;
+}
+body{margin:0;background:#0F1216}
+button{cursor:pointer;font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
+::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.scroll{scrollbar-width:thin;scrollbar-color:#2A333D transparent}
+.scroll::-webkit-scrollbar{width:8px}
+.scroll::-webkit-scrollbar-thumb{background:#2A333D;border-radius:4px;border:2px solid #0F1216}
+
+@keyframes draw{from{stroke-dasharray:var(--len) 4000;stroke-dashoffset:var(--len)}to{stroke-dasharray:var(--len) 4000;stroke-dashoffset:0}}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@keyframes pool{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.2);opacity:0}}
+@keyframes rise{from{opacity:0;translate:0 4px}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;scale:.55}}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Tab change: the incoming view fades up; sc-if unmounts the outgoing one at once. */
+.view{animation:rise 200ms var(--ease-out) backwards}
+.tab{transition:color var(--t-fast) ease,border-color var(--t-fast) ease}
+
+/* Strand geometry follows the rows: Chromium interpolates the CSS d property between paths with the same command list. */
+.band{animation:draw .9s var(--ease-out) backwards;transition:d var(--t-state) var(--ease-out),opacity var(--t-state) ease,stroke var(--t-state) ease}
+.current{animation:flow linear infinite;transition:d var(--t-state) var(--ease-out),opacity var(--t-state) ease}
+.lake{transition:opacity var(--t-state) ease,fill var(--t-state) ease}
+.ring{transform-box:fill-box;transform-origin:center;opacity:0;animation:pool 1.6s var(--ease-out) 3}
+.row{animation:rise var(--t-state) var(--ease-out) backwards;transition:transform var(--t-state) var(--ease-out),opacity var(--t-state) ease,background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.ico{display:block;animation:pop var(--t-state) var(--ease-out) backwards}
+/* Orca's working ring (AgentWorkingSpinner): one turn per second in 12 steps. */
+.spin{display:block;box-sizing:border-box;width:8px;height:8px;margin:2px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:pop var(--t-state) var(--ease-out) backwards,spin 1s steps(12,end) infinite}
+.head{display:flex;align-items:center;gap:8px;width:100%;height:22px;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;text-align:left}
+.word{transition:color var(--t-state) ease,opacity var(--t-fast) ease}
+.trail:not(.word){transition:opacity var(--t-fast) ease}
+.more{animation:fade var(--t-state) var(--ease-out) backwards}
+
+/* Quick actions: hidden until the row is hovered or holds keyboard focus; always shown on the focused branch's row. */
+.acts{position:absolute;top:4px;right:10px;display:flex;gap:2px;opacity:0;pointer-events:none;transition:opacity var(--t-fast) ease}
+.row:hover .acts,.row:focus-within .acts,.row.pinned .acts{opacity:1;pointer-events:auto}
+.row:hover .trail,.row:focus-within .trail{opacity:0}
+.row.pinned .trail{opacity:1}
+.qa{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:#9AA6B1;transition:background-color var(--t-fast) ease,color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.qa:active,.qa.flash{transform:scale(.9);background:rgba(99,182,204,0.2);color:#EEF2F5}
+
+.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;font-size:12.5px;transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.act:active{transform:scale(.97)}
+.act-primary{background:#F2C14E;color:#1A1407;border:0;font-weight:600}
+.act-secondary{background:transparent;color:#F2C14E;border:1px solid rgba(242,193,78,0.34)}
+
+.lane{display:flex;align-items:center;width:100%;height:28px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;text-align:left;transition:background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.lane-run{animation:draw .7s var(--ease-out) backwards}
+.stream{animation:reveal 1.2s var(--ease-out) both}
+.bar{transform-origin:left center;animation:grow .8s var(--ease-out) both}
+.seg{transition:background-color var(--t-fast) ease,color var(--t-fast) ease}
+
+/* A view replays its entrance only on first visit, not on every tab switch. */
+.played .band,.played .row,.played .ico,.played .more,.played .ring,.played .lane-run,.played .stream,.played .bar{animation:none}
+.played .spin{animation:spin 1s steps(12,end) infinite}
+
+.chip,.tool{transition:background-color var(--t-fast) ease,color var(--t-fast) ease,border-color var(--t-fast) ease,opacity var(--t-fast) ease}
+@media (hover:hover) and (pointer:fine){
+  .row:hover{background-color:rgba(217,224,230,0.035)}
+  /* !important: chip and tool colours are set inline per state. */
+  .chip[aria-pressed="false"]:hover{border-color:#3A4652 !important}
+  .tool:hover{color:#EEF2F5 !important;border-color:#3A4652 !important}
+  .tab[aria-selected="false"]:hover{color:#C3CCD4 !important}
+  .qa:hover{background:rgba(217,224,230,0.08);color:#EEF2F5}
+  .act-primary:hover{background:#F6CE6C}
+  .act-secondary:hover{background:rgba(242,193,78,0.08);border-color:rgba(242,193,78,0.55)}
+  .lane[aria-pressed="false"]:hover{background:rgba(217,224,230,0.035)}
+  .seg[aria-pressed="false"]:hover{color:#D9E0E6 !important}
+}
+@media (prefers-reduced-motion: reduce){
+  .band,.current,.ring,.row,.ico,.spin,.more,.lane-run,.stream,.bar,.played .spin{animation:none}
+  .view{animation:fade 200ms ease backwards}
+  .band,.current,.row{transition:opacity var(--t-state) ease}
+  .qa,.act{transition:background-color var(--t-fast) ease,color var(--t-fast) ease}
+  .qa:active,.qa.flash,.act:active{transform:none}
+  .spin{border-top-color:currentColor}
+}
+</style>
+</helmet>
+<div style="width: 380px; height: 900px; box-sizing: border-box; background: #0F1216; color: #D9E0E6; font-family: Geist, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="padding: 10px 12px 0; display: flex; gap: 2px; border-bottom: 1px solid #1E252D; flex: none" role="tablist" aria-label="Agents views">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button type="button" class="tab" role="tab" id="{{ t.id }}" aria-controls="{{ t.panel }}" aria-selected="{{ t.selected }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{ view.run }}" hint-placeholder-val="{{ true }}">
+    <div style="padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 8px; flex: none">
+      <sc-if value="{{ sw.dropdown }}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <button type="button" class="tool" aria-haspopup="listbox" aria-expanded="{{ menuExpanded }}" onClick="{{ toggleMenu }}" style="display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 30px; margin: 0 0 0 -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #EEF2F5; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">
+            <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Order export to CSV</span><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5833)"><path d="m6 9 6 6 6-6"></path></g></svg>
+          </button>
+          <span class="num" style="flex: none; font-size: 12px; color: #7D8A96">{{ runClock }}</span>
+          <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+            <div role="listbox" aria-label="Live runs" style="position: absolute; top: 34px; left: -8px; right: -4px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: #151A20; border: 1px solid #2E3944; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,0.5)">
+              <sc-for list="{{ runs }}" as="u" hint-placeholder-count="3">
+                <button type="button" role="option" aria-selected="{{ u.selected }}" onClick="{{ closeMenu }}" style="{{ u.style }}">
+                  <span style="{{ u.dot }}" aria-hidden="true"></span>
+                  <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ u.name }}</span>
+                  <span style="{{ u.noteStyle }}">{{ u.note }}</span>
+                  <span class="num" style="width: 44px; text-align: right; color: #7D8A96">{{ u.tok }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        <sc-if value="{{ hasElsewhere }}" hint-placeholder-val="{{ true }}">
+          <button type="button" class="act act-secondary" onClick="{{ toggleMenu }}" style="align-self: flex-start; height: 26px; padding: 0 10px; font-size: 12px">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: #F2C14E" aria-hidden="true"></span>{{ elsewhere }}
+          </button>
+        </sc-if>
+      </sc-if>
+
+      <sc-if value="{{ sw.chips }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 6px" role="group" aria-label="Live runs">
+          <sc-for list="{{ runs }}" as="u" hint-placeholder-count="3">
+            <button type="button" class="chip" aria-pressed="{{ u.selected }}" style="{{ u.chipStyle }}">
+              <span style="{{ u.dot }}" aria-hidden="true"></span>{{ u.short }}<sc-if value="{{ u.waits }}" hint-placeholder-val="{{ false }}"><span class="num" style="color: #F2C14E">{{ u.waitCount }}</span></sc-if>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+          <h1 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #EEF2F5">Order export to CSV</h1>
+          <span class="num" style="font-size: 12px; color: #7D8A96">{{ runClock }}</span>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ sw.stacked }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+          <h1 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #EEF2F5">3 live runs</h1>
+          <span class="num" style="font-size: 12px; color: #F2C14E">2 need you</span>
+        </div>
+      </sc-if>
+      <div style="display: flex; align-items: baseline; gap: 10px">
+        <span class="num" style="font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: #EEF2F5">{{ headTotal }}</span>
+        <span style="font-size: 12px; color: #7D8A96">tokens</span>
+        <span class="num" style="margin-left: auto; font-size: 12px; color: #63B6CC">{{ rate }}/min</span>
+        <span class="num" style="font-size: 12px; color: #7D8A96">≈ {{ headCost }}</span>
+      </div>
+      <div class="num" style="display: flex; gap: 12px; font-size: 11px; color: #7D8A96; white-space: nowrap">
+        <sc-for list="{{ models }}" as="m" hint-placeholder-count="3"><span><span style="color: #A9B4BE">{{ m.name }}</span> {{ m.tok }}</span></sc-for>
+      </div>
+      <sc-if value="{{ sw.stacked }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; height: 30px; margin: 4px -16px -8px; padding: 0 16px; background: #151A20; border-top: 1px solid #1E252D; font-size: 13px">
+          <span style="color: #7D8A96; display: grid"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5)"><path d="m6 9 6 6 6-6"></path></g></svg></span>
+          <span style="font-weight: 600; color: #EEF2F5">Order export to CSV</span>
+          <span class="num" style="margin-left: auto; font-size: 12px; color: #7D8A96">{{ total }} · {{ runClockShort }}</span>
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ view.flow }}" hint-placeholder-val="{{ true }}">
+  <div class="{{ flowCls }}" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+    <div style="padding: 0 16px 8px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #1A2028; flex: none">
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px" role="group" aria-label="Filter by status">
+        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
+          <button type="button" class="chip" aria-pressed="{{ c.pressed }}" onClick="{{ c.pick }}" style="{{ c.style }}">
+            <span style="{{ c.dot }}" aria-hidden="true"></span>{{ c.label }}<span class="num" style="opacity: 0.75">{{ c.count }}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; height: 26px; font-size: 12px">
+        <span style="{{ scopeStyle }}">{{ scope }}</span>
+        <sc-if value="{{ narrowed }}" hint-placeholder-val="{{ false }}">
+          <button type="button" class="tool" onClick="{{ showAll }}" style="flex: none; height: 24px; padding: 0 8px; border: 1px solid #2E3944; border-radius: 6px; background: #1B232B; color: #C3CCD4; font-size: 12px">Show all</button>
+        </sc-if>
+        <button type="button" class="tool" aria-pressed="{{ collapsePressed }}" onClick="{{ toggleCollapse }}" style="{{ collapseStyle }}">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5)"><path d="m7 20 5-5 5 5"></path><path d="m7 4 5 5 5-5"></path></g></svg>
+          Collapse done<span class="num" style="opacity: 0.75">{{ doneCount }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="scroll" style="flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto">
+    <div style="{{ treeStyle }}" role="list" aria-label="Agents">
+      <sc-for list="{{ bands }}" as="b" hint-placeholder-count="8">
+        <svg width="380" height="{{ treeH }}" style="position: absolute; inset: 0; pointer-events: none; overflow: visible" aria-hidden="true">
+          <path d="{{ b.d }}" fill="none" class="band" style="{{ b.bandStyle }}"></path>
+          <path d="{{ b.d }}" fill="none" class="current" style="{{ b.currentStyle }}"></path>
+        </svg>
+      </sc-for>
+      <svg width="380" height="{{ treeH }}" style="position: absolute; inset: 0; pointer-events: none" aria-hidden="true">
+        <rect class="lake" x="{{ lake.x }}" y="{{ lake.y }}" width="{{ lake.w }}" height="6" rx="3" style="{{ lake.style }}"></rect>
+      </svg>
+
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+        <div class="{{ r.cls }}" role="listitem" style="{{ r.style }}" onMouseEnter="{{ r.enter }}" onMouseLeave="{{ r.leave }}">
+          <button type="button" class="head" aria-pressed="{{ r.focused }}" title="{{ r.hint }}" onClick="{{ r.focus }}" style="{{ r.headStyle }}">
+            <span style="{{ r.iconStyle }}" aria-hidden="true">
+              <sc-if value="{{ r.is.working }}" hint-placeholder-val="{{ false }}">
+                <span class="spin"></span>
+              </sc-if>
+              <sc-if value="{{ r.is.needs }}" hint-placeholder-val="{{ false }}">
+                <span style="position: relative; display: block; width: 12px; height: 12px"><svg class="ico" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(0.5)"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></g></svg><svg width="12" height="12" style="position: absolute; inset: 0; overflow: visible"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.5" class="ring"></circle></svg></span>
+              </sc-if>
+              <sc-if value="{{ r.is.quiet }}" hint-placeholder-val="{{ false }}">
+                <svg class="ico" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(0.5)"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"></path><path d="M13.9 21.818a10 10 0 0 1-3.8 0"></path><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"></path><path d="M2.182 13.9a10 10 0 0 1 0-3.8"></path><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"></path><path d="M21.818 10.1a10 10 0 0 1 0 3.8"></path><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"></path><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"></path></g></svg>
+              </sc-if>
+              <sc-if value="{{ r.is.blocked }}" hint-placeholder-val="{{ false }}">
+                <svg class="ico" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(0.5)"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></g></svg>
+              </sc-if>
+              <sc-if value="{{ r.is.done }}" hint-placeholder-val="{{ false }}">
+                <svg class="ico" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(0.5)"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></g></svg>
+              </sc-if>
+              <sc-if value="{{ r.is.failed }}" hint-placeholder-val="{{ false }}">
+                <span class="ico" style="width: 8px; height: 8px; margin: 2px; border-radius: 50%; background: currentColor"></span>
+              </sc-if>
+            </span>
+            <span style="{{ r.nameStyle }}">{{ r.name }}</span>
+            <sc-if value="{{ r.compact }}" hint-placeholder-val="{{ false }}">
+              <span class="num trail" style="flex: none; font-size: 11px; color: #6F7B86">{{ r.brief }}</span>
+            </sc-if>
+            <span class="word trail" style="{{ r.wordStyle }}">{{ r.word }}</span>
+          </button>
+
+          <div class="acts" role="group" aria-label="{{ r.actsLabel }}">
+            <sc-for list="{{ r.acts }}" as="a" hint-placeholder-count="4">
+              <button type="button" class="{{ a.cls }}" aria-label="{{ a.aria }}" title="{{ a.label }}" onClick="{{ a.press }}">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5833)"><path d="{{ a.d }}" style="{{ a.fill }}"></path></g></svg>
+              </button>
+            </sc-for>
+          </div>
+
+          <sc-if value="{{ r.plain }}" hint-placeholder-val="{{ true }}">
+            <div class="more" style="display: flex; flex-direction: column; gap: 2px">
+              <div style="{{ r.stepStyle }}">{{ r.step }}</div>
+              <div class="num" style="display: flex; gap: 6px; padding: 0 4px 0 24px; font-size: 11px; color: #6F7B86; white-space: nowrap; overflow: hidden">
+                <span>{{ r.kind }}</span><span>·</span><span>{{ r.model }}</span><span>·</span><span style="color: #9AA6B1">{{ r.tokens }}</span><span style="margin-left: auto">{{ r.clock }}</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ r.needs }}" hint-placeholder-val="{{ false }}">
+            <div class="more" style="display: flex; flex-direction: column; padding: 0 4px 4px 24px">
+              <p style="margin: 4px 0 0; font-size: 13px; line-height: 1.45; font-weight: 500; color: #F5EACB; text-wrap: pretty">{{ r.step }}</p>
+              <div class="num" style="display: flex; gap: 6px; margin-top: 6px; font-size: 11px; color: #9A9072; white-space: nowrap">
+                <span>{{ r.kind }}</span><span>·</span><span>{{ r.model }}</span><span>·</span><span>{{ r.tokens }}</span><span style="margin-left: auto; color: #C9A84A">{{ r.clock }}</span>
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: 10px">
+                <button type="button" class="act act-primary">
+                  <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5833)"><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path><path d="m9 17-5-5 5-5"></path></g></svg>Reply
+                </button>
+                <button type="button" class="act act-secondary">
+                  <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5833)"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path></g></svg>Open chat
+                </button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{ sw.stacked }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; border-top: 1px solid #1E252D">
+        <sc-for list="{{ others }}" as="u" hint-placeholder-count="2">
+          <button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; margin: 0; padding: 0 16px; border: 0; border-bottom: 1px solid #1A2028; background: #151A20; text-align: left; font-size: 13px">
+            <span style="color: #7D8A96; display: grid"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5)"><path d="m9 18 6-6-6-6"></path></g></svg></span>
+            <span style="font-weight: 600; color: #EEF2F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ u.name }}</span>
+            <span style="{{ u.noteStyle }}">{{ u.note }}</span>
+            <span class="num" style="margin-left: auto; font-size: 12px; color: #7D8A96">{{ u.tok }}</span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ view.timeline }}" hint-placeholder-val="{{ false }}">
+  <div class="{{ tl.cls }}" id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+    <div class="scroll" style="flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden">
+      <div style="display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 2px 16px 10px; font-size: 11px; color: #8C98A3">
+        <span style="display: inline-flex; align-items: center; gap: 6px"><svg width="16" height="6" aria-hidden="true"><path d="M1 3H15" stroke="#4A5661" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round"></path></svg>queued</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" stroke="#63B6CC" stroke-width="6"></path></svg>running, colour is status</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" stroke="#F2C14E" stroke-width="6" stroke-dasharray="2 2"></path></svg>waiting for you</span>
+      </div>
+
+      <div style="{{ tl.boardStyle }}">
+        <sc-for list="{{ tl.ticks }}" as="k" hint-placeholder-count="4">
+          <div aria-hidden="true">
+            <div style="{{ k.lineStyle }}"></div>
+            <span class="num" style="{{ k.labelStyle }}">{{ k.label }}</span>
+          </div>
+        </sc-for>
+        <div style="{{ tl.nowStyle }}" aria-hidden="true"></div>
+        <span class="num" style="{{ tl.nowLabelStyle }}" aria-hidden="true">now</span>
+
+        <div style="position: absolute; left: 12px; right: 12px; top: 22px; display: flex; flex-direction: column; gap: 2px" role="group" aria-label="Agents by time">
+          <sc-for list="{{ tl.lanes }}" as="l" hint-placeholder-count="9">
+            <button type="button" class="lane" aria-pressed="{{ l.selected }}" aria-label="{{ l.aria }}" onClick="{{ l.pick }}" style="{{ l.style }}">
+              <span style="{{ l.labelStyle }}">{{ l.name }}</span>
+              <svg width="{{ tl.trackW }}" height="28" style="flex: none; overflow: visible" aria-hidden="true">
+                <path d="{{ l.queue }}" fill="none" stroke="#4A5661" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round" style="{{ l.queueStyle }}"></path>
+                <path d="{{ l.run }}" fill="none" class="lane-run" style="{{ l.runStyle }}"></path>
+                <path d="{{ l.run }}" fill="none" class="current" style="{{ l.currentStyle }}"></path>
+                <path d="{{ l.wait }}" fill="none" style="{{ l.waitStyle }}"></path>
+              </svg>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+
+      <section style="margin: 6px 16px 16px; padding-top: 12px; border-top: 1px solid #1E252D; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #EEF2F5; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ tl.sel.name }}</h2>
+          <span style="{{ tl.sel.wordStyle }}">{{ tl.sel.word }}</span>
+          <span class="num" style="margin-left: auto; font-size: 11px; color: #6F7B86; white-space: nowrap">{{ tl.sel.kind }} · {{ tl.sel.model }}</span>
+        </div>
+        <dl style="margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px">
+          <sc-for list="{{ tl.sel.facts }}" as="f" hint-placeholder-count="6">
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+              <dt style="font-size: 11px; color: #7D8A96">{{ f.label }}</dt>
+              <dd class="num" style="margin: 0; font-size: 13px; color: #D9E0E6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.value }}</dd>
+            </div>
+          </sc-for>
+        </dl>
+      </section>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ view.ledger }}" hint-placeholder-val="{{ false }}">
+  <div class="{{ ledger.cls }}" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+    <div class="scroll" style="flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden">
+      <div style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <h1 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #EEF2F5">Last 7 days</h1>
+          <div style="display: flex; gap: 2px; background: #151A20; border-radius: 8px; padding: 2px" role="group" aria-label="Period">
+            <sc-for list="{{ ledger.periods }}" as="p" hint-placeholder-count="3">
+              <button type="button" class="seg" aria-pressed="{{ p.pressed }}" style="{{ p.style }}">{{ p.label }}</button>
+            </sc-for>
+          </div>
+        </div>
+        <div class="num" style="display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #9AA6B1">
+          <span><span style="color: #EEF2F5; font-size: 15px">9.12M</span> tokens</span>
+          <span><span style="color: #EEF2F5; font-size: 15px">61%</span> cache</span>
+          <span><span style="color: #EEF2F5; font-size: 15px">≈$71</span> est.</span>
+          <span><span style="color: #EEF2F5; font-size: 15px">42</span> tasks</span>
+        </div>
+      </div>
+
+      <div style="position: relative; height: 262px; margin-top: 8px">
+        <svg width="380" height="262" class="stream" style="position: absolute; inset: 0" role="img" aria-label="Tokens per day by model, with minutes spent waiting for you below">
+          <path d="{{ ledger.layerOpus }}" style="fill: #AEB9C3; stroke: #0F1216; stroke-width: 1"></path>
+          <path d="{{ ledger.layerSonnet }}" style="fill: #6E7B87; stroke: #0F1216; stroke-width: 1"></path>
+          <path d="{{ ledger.layerHaiku }}" style="fill: #3F4A55; stroke: #0F1216; stroke-width: 1"></path>
+          <path d="{{ ledger.ticks }}" stroke="#2A333D" stroke-width="1" stroke-dasharray="2 3" fill="none"></path>
+          <path d="{{ ledger.waitLine }}" stroke="#F2C14E" stroke-width="1.5" fill="none" stroke-linejoin="round"></path>
+          <path d="{{ ledger.waitDots }}" fill="#F2C14E"></path>
+        </svg>
+        <sc-for list="{{ ledger.notes }}" as="n" hint-placeholder-count="7">
+          <span class="num" style="{{ n.style }}">{{ n.text }}</span>
+        </sc-for>
+        <div style="position: absolute; left: 16px; top: 236px; display: flex; gap: 12px; font-size: 11px; color: #9AA6B1">
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #AEB9C3; margin-right: 5px"></span>Opus</span>
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #6E7B87; margin-right: 5px"></span>Sonnet</span>
+          <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #3F4A55; box-shadow: inset 0 0 0 1px #5A6672; margin-right: 5px"></span>Haiku</span>
+          <span style="color: #C9A84A"><span style="display: inline-block; width: 10px; height: 2px; background: #F2C14E; margin-right: 5px; vertical-align: 3px"></span>min waiting for you</span>
+        </div>
+      </div>
+
+      <div style="padding: 18px 16px 0; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #EEF2F5">Where the tokens went</h2>
+        <sc-for list="{{ ledger.tasks }}" as="t" hint-placeholder-count="5">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="display: flex; align-items: baseline; gap: 8px">
+              <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{ t.name }}</span>
+              <span class="num" style="margin-left: auto; font-size: 11px; color: #9AA6B1; white-space: nowrap">{{ t.tokens }} · {{ t.time }}</span>
+            </div>
+            <div class="bar" style="{{ t.barStyle }}">
+              <sc-for list="{{ t.parts }}" as="p" hint-placeholder-count="3">
+                <div style="{{ p.style }}"></div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="margin: 18px 16px 16px; padding-top: 12px; border-top: 1px solid #1E252D; display: flex; flex-direction: column; gap: 9px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #EEF2F5">Worth a look</h2>
+        <sc-for list="{{ ledger.hints }}" as="h" hint-placeholder-count="3">
+          <div style="display: flex; gap: 9px; font-size: 12px; line-height: 1.45; color: #B5C0CA">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="{{ h.iconStyle }}" aria-hidden="true"><g transform="scale(0.5833)"><path d="{{ h.d }}" style="{{ h.fill }}"></path></g></svg>
+            <span>{{ h.text }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"switcher":{"editor":"enum","options":["dropdown","chips","stacked"],"default":"chips"},"$preview":{"width":380,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this.timer = setInterval(() => this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 }), 1000);
+  }
+  componentWillUnmount() {
+    clearInterval(this.timer);
+    clearTimeout(this.flashTimer);
+  }
+
+  // Lucide 0.577.0 paths (the version Orca pins), each flattened to one path; circles and rects become arcs.
+  icons() {
+    const circle = (cx, cy, r) => 'M' + (cx - r) + ' ' + cy + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 -' + 2 * r + ' 0';
+    return {
+      chat: { d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z' },
+      worktree: { d: 'm6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2' },
+      output: { d: 'M7 11l2-2-2-2M11 13h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z' },
+      // Square at Orca's stop size (size-2.5, filled) centred in the 14px slot.
+      stop: { d: 'M7 5.57h10a1.43 1.43 0 0 1 1.43 1.43v10a1.43 1.43 0 0 1-1.43 1.43H7a1.43 1.43 0 0 1-1.43-1.43V7A1.43 1.43 0 0 1 7 5.57z', fill: true },
+      retry: { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5' },
+      merge: { d: circle(18, 18, 3) + circle(6, 6, 3) + 'M6 21V9a9 9 0 0 0 9 9' },
+      diff: { d: circle(18, 18, 3) + circle(6, 6, 3) + 'M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9' },
+      idea: { d: 'M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4' },
+      question: { d: 'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01' },
+      dot: { d: circle(12, 12, 6), fill: true }
+    };
+  }
+
+  renderVals() {
+    const st = this.state || {};
+    const tick = st.tick || 0;
+    const view = st.view || 'flow';
+    const played = st.played || {};
+    const S = {
+      working: { word: 'Working', c: '#63B6CC' },
+      needs: { word: 'Needs you', c: '#F2C14E' },
+      quiet: { word: 'Quiet', c: '#E39257' },
+      blocked: { word: 'Blocked', c: '#B49AE0' },
+      done: { word: 'Done', c: '#8FB98A' },
+      failed: { word: 'Failed', c: '#E5534B' }
+    };
+    const fmtK = (k) => k >= 1000 ? (k / 1000).toFixed(2) + 'M' : (k >= 100 ? k.toFixed(0) : k.toFixed(1)) + 'k';
+    const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const RUN0 = 2280;
+
+    // Synthetic run. `then` is a scripted status change `at` seconds after the panel opens;
+    // `endAt` is the run minute a finished agent stopped; `q` is seconds queued before it started.
+    const script = [
+      { id: 'coord', d: 0, name: 'Coordinator', kind: 'session', m: 'opus', s: 'working', word: 'Coordinating', own: 402, rate: 0.8, el: 2280, q: 0, cache: 71, step: 'Merging docs into the run branch' },
+      { id: 'api', d: 1, parent: 'coord', name: 'api-export', kind: 'worker', m: 'sonnet', s: 'quiet', own: 186, rate: 1.4, el: 842, q: 38, cache: 58, quiet: 420, step: 'No output since pnpm test --filter export' },
+      { id: 'search', d: 2, parent: 'api', name: 'search', kind: 'subagent', m: 'haiku', s: 'done', own: 22, el: 41, q: 2, cache: 12, endAt: 25.7, step: 'Found 6 call sites of OrderSerializer' },
+      { id: 'rev', d: 2, parent: 'api', name: 'reviewer', kind: 'subagent', m: 'opus', s: 'working', own: 41, rate: 0.9, el: 190, q: 3, cache: 44, step: 'Reading src/export/csv.ts',
+        then: { at: 10, s: 'done', step: 'Approved csv.ts with two nits' } },
+      { id: 'ui', d: 1, parent: 'coord', name: 'ui-export-button', kind: 'worker', m: 'sonnet', s: 'needs', own: 98, el: 543, q: 24, cache: 63, wait: 252, step: 'Asks permission to run: pnpm add xlsx' },
+      { id: 'mig', d: 1, parent: 'coord', name: 'migrations', kind: 'worker', m: 'sonnet', s: 'blocked', own: 162, rate: 1.2, el: 740, q: 95, cache: 66, step: 'Waiting for its worker seed-data' },
+      { id: 'seed', d: 2, parent: 'mig', name: 'seed-data', kind: 'worker', m: 'haiku', s: 'working', own: 57, rate: 2.1, el: 245, q: 41, cache: 37, step: 'Writing fixtures/orders.sql' },
+      { id: 'docs', d: 1, parent: 'coord', name: 'docs', kind: 'worker', m: 'haiku', s: 'done', own: 31, el: 360, q: 12, cache: 52, endAt: 26, step: 'Updated docs/export.md, ready to merge' },
+      { id: 'e2e', d: 1, parent: 'coord', name: 'e2e', kind: 'worker', m: 'sonnet', s: 'failed', own: 74, el: 432, q: 130, cache: 49, endAt: 34.2, step: 'Playwright: 2 tests timed out in checkout.spec.ts' }
+    ];
+
+    const now = (RUN0 + tick) / 60;
+    const tree = script.map((n) => {
+      const t = n.then;
+      const changed = t && tick >= t.at;
+      const cut = t ? Math.min(tick, t.at) : tick;
+      const worked = (n.s === 'working' ? cut : 0) + (t && t.s === 'working' ? Math.max(0, tick - t.at) : 0);
+      const s = changed ? t.s : n.s;
+      const end = s === 'done' || s === 'failed';
+      // Run minutes for the Timeline view.
+      let start, runEnd;
+      if (n.endAt) { start = n.endAt - n.el / 60; runEnd = n.endAt; }
+      else if (n.s === 'needs') { start = (RUN0 - n.wait - n.el) / 60; runEnd = start + n.el / 60; }
+      else { start = (RUN0 - n.el) / 60; runEnd = changed && end ? (RUN0 + t.at) / 60 : now; }
+      return Object.assign({}, n, {
+        s,
+        step: changed ? t.step : n.step,
+        tok: n.own + (n.rate || 0) * worked / 60,
+        secs: n.el + (end ? (changed ? t.at : 0) : tick),
+        quietFor: (n.quiet || 0) + tick,
+        start, runEnd
+      });
+    });
+    const byId = {};
+    tree.forEach((n) => { byId[n.id] = n; });
+    const ended = (n) => n.s === 'done' || n.s === 'failed';
+    const kids = (n) => tree.filter((k) => k.parent === n.id);
+    const shared = { st, tick, S, tree, byId, ended, kids, fmtK, clock, now, played };
+
+    const sum = tree.reduce((a, n) => a + n.tok, 0);
+    const rate = tree.filter((n) => n.s === 'working').reduce((a, n) => a + n.rate, 0);
+    const tabs = [['flow', 'Flow'], ['timeline', 'Timeline']].map(([id, label]) => {
+      const on = view === id;
+      return {
+        id: 'tab-' + id,
+        panel: 'panel-' + id,
+        label,
+        selected: on ? 'true' : 'false',
+        pick: () => this.setState({ view: id, played: Object.assign({}, played, { [view]: true }) }),
+        style: 'background: transparent; border: 0; border-bottom: 2px solid ' + (on ? '#63B6CC' : 'transparent') + '; padding: 6px 10px 8px; color: ' + (on ? '#EEF2F5' : '#7D8A96') + '; font-weight: ' + (on ? 600 : 400)
+      };
+    });
+
+    return Object.assign(
+      {
+        tabs,
+        view: { flow: view === 'flow', timeline: view === 'timeline', ledger: view === 'ledger', run: view !== 'ledger' },
+        total: fmtK(sum),
+        rate: rate.toFixed(1) + 'k',
+        cost: '$' + (sum * 0.0082).toFixed(2) + ' est.',
+        runClock: clock(RUN0 + tick) + ' elapsed',
+        runClockShort: clock(RUN0 + tick)
+      },
+      this.runVals({ sum, fmtK, tree }),
+      this.flowVals(shared),
+      { tl: this.timelineVals(shared), ledger: this.ledgerVals(shared) }
+    );
+  }
+
+  // Other live runs are synthetic: two more coordinators next to the one shown.
+  runVals({ sum, fmtK, tree }) {
+    const st = this.state || {};
+    const sw = this.props.switcher ?? 'chips';
+    const W = '#F2C14E', G = '#63B6CC';
+    const list = [
+      { name: 'Order export to CSV', short: 'Order export', tok: sum, waits: tree.filter((n) => n.s === 'needs').length, c: W, current: true },
+      { name: 'Auth token refresh', short: 'Auth refresh', tok: 412, waits: 1, c: W },
+      { name: 'Docs site search', short: 'Docs search', tok: 96, waits: 0, c: G }
+    ];
+    const noteOf = (u) => u.waits ? u.waits + ' needs you' : 'working';
+    const runs = list.map((u) => ({
+      name: u.name,
+      short: u.short,
+      tok: fmtK(u.tok),
+      waits: u.waits > 0,
+      waitCount: String(u.waits),
+      note: noteOf(u),
+      noteStyle: 'flex: none; font-size: 12px; color: ' + (u.waits ? W : '#7D8A96'),
+      selected: u.current ? 'true' : 'false',
+      dot: 'flex: none; width: 6px; height: 6px; border-radius: 50%; background: ' + u.c,
+      style: 'display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; text-align: left; font-size: 13px; color: #D9E0E6; background: ' + (u.current ? '#1B232B' : 'transparent'),
+      chipStyle: 'display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; ' +
+        (u.current ? 'background: #1B232B; color: #EEF2F5; border: 1px solid #63B6CC' : 'background: #151A20; color: #C3CCD4; border: 1px solid #222A33')
+    }));
+    const away = list.filter((u) => !u.current && u.waits);
+    const models = {};
+    tree.forEach((n) => { models[n.m] = (models[n.m] || 0) + n.tok; });
+    const all = list.reduce((a, u) => a + u.tok, 0);
+    return {
+      sw: { dropdown: sw === 'dropdown', chips: sw === 'chips', stacked: sw === 'stacked' },
+      runs,
+      others: runs.slice(1),
+      hasElsewhere: away.length > 0,
+      elsewhere: away.map((u) => u.short).join(', ') + ' needs you',
+      menuOpen: !!st.menu,
+      menuExpanded: st.menu ? 'true' : 'false',
+      toggleMenu: () => this.setState({ menu: !st.menu }),
+      closeMenu: () => this.setState({ menu: false }),
+      headTotal: fmtK(sw === 'stacked' ? all : sum),
+      headCost: '$' + ((sw === 'stacked' ? all : sum) * 0.0082).toFixed(2) + ' est.',
+      models: ['opus', 'sonnet', 'haiku'].filter((m) => models[m]).map((m) => ({ name: m[0].toUpperCase() + m.slice(1), tok: fmtK(models[m]) }))
+    };
+  }
+
+  flowVals({ st, tick, S, tree, byId, ended, kids, fmtK, clock, played }) {
+    const hover = st.hover || null;
+    const filter = st.filter || null;
+    const focus = st.focus || null;
+    const collapse = !st.expandDone;
+    const I = this.icons();
+
+    const isAncestor = (a, n) => { let p = n.parent; while (p) { if (p === a.id) return true; p = byId[p].parent; } return false; };
+    const inFocus = (n) => !focus || n.id === focus || isAncestor(n, byId[focus]) || isAncestor(byId[focus], n);
+    const dimmed = (n) => (filter && n.s !== filter) || !inFocus(n);
+    const compactOf = (n) => collapse && n.s === 'done' && focus !== n.id && filter !== 'done';
+
+    // Row columns. Every strand stops 2px before its row's box, so the mouth never touches the status icon.
+    const ROWX = { 0: 66, 1: 66, 2: 96 };
+    const boxLeft = (d) => ROWX[d] - 10;
+    const mouth = (d) => boxLeft(d) - 2;
+    const FULL = { 0: 72, 1: 72, 2: 68 };
+    const COMPACT = 32;
+    const ASK = 80;
+    let y = 6;
+    tree.forEach((n, i) => {
+      n.i = i;
+      n.top = y;
+      n.ly = y + 15;
+      y += compactOf(n) ? COMPACT : FULL[n.d] + (n.s === 'needs' ? ASK : 0);
+    });
+    const treeH = y + 10;
+
+    const K = 0.05;
+    const wOf = (n) => Math.max(2, (n.tok + kids(n).reduce((a, k) => a + k.tok, 0)) * K);
+    const coord = tree[0];
+    const workers = tree.filter((n) => n.d === 1);
+
+    const f1 = (v) => v.toFixed(1);
+    const strandLen = (vx, y0, y1, x2, r) => Math.ceil(Math.abs(y1 - y0) + r * 0.571 + (x2 - vx));
+    const strand = (vx, y0, y1, x2, r) => 'M' + f1(vx) + ' ' + f1(y0) + ' L' + f1(vx) + ' ' + f1(y1 - r) + ' Q' + f1(vx) + ' ' + f1(y1) + ' ' + f1(vx + r) + ' ' + f1(y1) + ' L' + x2 + ' ' + f1(y1);
+
+    const bands = [];
+    const addBand = (n, g, w, delay) => {
+      const d = strand(...g);
+      const c = S[n.s].c;
+      const flowing = n.s === 'working';
+      const off = dimmed(n);
+      const lit = hover === n.id || focus === n.id;
+      const op = off ? 0.1 : ended(n) ? (lit ? 0.6 : 0.32) : (lit ? 1 : 0.85);
+      bands.push({
+        d,
+        bandStyle: "d: path('" + d + "'); --len: " + strandLen(...g) + '; stroke: ' + c + '; stroke-width: ' + w.toFixed(1) + 'px; animation-delay: ' + delay + 'ms; opacity: ' + op,
+        currentStyle: "d: path('" + d + "'); stroke: rgba(238,242,245,0.6); stroke-width: " + Math.max(1, Math.min(2, w / 5)).toFixed(1) + 'px; stroke-dasharray: 3 21; stroke-linecap: round; animation-duration: ' + (2.4 / (n.rate || 1)).toFixed(2) + 's; animation-play-state: ' + (flowing ? 'running' : 'paused') + '; opacity: ' + (flowing && !off ? 1 : 0)
+      });
+    };
+
+    // Worker strands hang from the coordinator's lake, widest bundle on the right.
+    let right = 46;
+    workers.forEach((n, k) => {
+      const w = wOf(n);
+      addBand(n, [right - w / 2, coord.ly, n.ly, mouth(1), 8], w, 150 + k * 80);
+      right -= w + 1.5;
+    });
+    const lakeX = right + 1.5;
+    // Child stems drop from under the parent's status icon, clear of the parent's text column.
+    workers.forEach((p) => {
+      let r2 = 75;
+      kids(p).forEach((n, k) => {
+        const w = wOf(n);
+        addBand(n, [r2 - w / 2, p.ly + 12, n.ly, mouth(2), 7], w, 520 + k * 100);
+        r2 -= w + 1.5;
+      });
+    });
+
+    const textColor = (n) => n.s === 'failed' ? '#F0A39C' : n.s === 'quiet' ? '#E8B58C' : ended(n) ? '#8C98A3' : '#A9B4BE';
+    const flash = st.flash || null;
+    const actionsFor = (n) => {
+      const live = !ended(n);
+      const sub = n.kind === 'subagent';
+      const list = [];
+      if (n.s === 'failed') list.push(['retry', 'Retry']);
+      if (n.s === 'done' && n.kind === 'worker') list.push(['diff', 'Review diff'], ['merge', 'Merge']);
+      if (n.s !== 'needs') list.push(['chat', 'Open chat']);
+      if (!sub) list.push(['worktree', 'Open worktree']);
+      if (live || n.s === 'failed' || sub) list.push(['output', 'Read output']);
+      if (live) list.push(['stop', 'Stop']);
+      return list.map(([k, label]) => {
+        const key = n.id + ':' + k;
+        return {
+          label,
+          aria: label + ', ' + n.name,
+          d: I[k].d,
+          fill: I[k].fill ? 'fill: currentColor' : 'fill: none',
+          cls: 'qa' + (flash === key ? ' flash' : ''),
+          press: () => {
+            this.setState({ flash: key });
+            clearTimeout(this.flashTimer);
+            this.flashTimer = setTimeout(() => this.setState({ flash: null }), 220);
+          }
+        };
+      });
+    };
+
+    const rows = tree.map((n) => {
+      const s = S[n.s];
+      const word = n.d === 0 ? n.word : n.s === 'quiet' ? 'Quiet ' + Math.floor(n.quietFor / 60) + 'm' : s.word;
+      const time = ended(n) ? (n.s === 'done' ? 'took ' : 'ran ') + clock(n.secs) : n.s === 'needs' ? 'waiting ' + clock(n.wait + tick) : clock(n.secs);
+      const x = ROWX[n.d];
+      const compact = compactOf(n);
+      const focused = focus === n.id;
+      const acts = actionsFor(n);
+      const needs = n.s === 'needs';
+      const is = {};
+      Object.keys(S).forEach((k) => { is[k] = n.s === k; });
+      return {
+        name: n.name,
+        word,
+        step: n.step,
+        is,
+        needs,
+        compact,
+        plain: !compact && !needs,
+        brief: fmtK(n.tok) + ' · ' + clock(n.secs),
+        kind: n.kind,
+        model: n.m,
+        tokens: fmtK(n.tok) + (n.s === 'working' ? ' · ' + n.rate.toFixed(1) + 'k/min' : ''),
+        clock: time,
+        acts,
+        actsLabel: 'Actions for ' + n.name,
+        cls: 'row' + (focused ? ' pinned' : ''),
+        focused: focused ? 'true' : 'false',
+        hint: n.d === 0 || focused ? 'Show all agents' : 'Focus this branch',
+        focus: () => this.setState({ focus: n.d === 0 || focused ? null : n.id }),
+        enter: () => this.setState({ hover: n.id }),
+        leave: () => this.setState({ hover: null }),
+        headStyle: focused ? 'padding-right: ' + (acts.length * 24 + 4) + 'px' : '',
+        iconStyle: 'position: relative; flex: none; width: 12px; height: 12px; color: ' + s.c + '; transition: color var(--t-state) ease',
+        style: 'position: absolute; left: 0; top: 0; transform: translate(' + boxLeft(n.d) + 'px, ' + n.top + 'px); width: ' + (380 - x + 4) + 'px; box-sizing: border-box; padding: 4px 6px ' + (needs ? 10 : 6) + 'px; border-radius: 8px; display: flex; flex-direction: column; gap: 2px; animation-delay: ' + (220 + n.i * 40) + 'ms; opacity: ' + (dimmed(n) ? 0.3 : 1) +
+          // Needs-you card: faint saffron fill and hairline, with a brighter lit top edge as the one accent.
+          (needs ? '; background-color: rgba(242,193,78,0.055); box-shadow: inset 0 1px 0 rgba(242,193,78,0.55), inset 0 0 0 1px rgba(242,193,78,0.18)'
+            : focused ? '; background-color: rgba(217,224,230,0.035); box-shadow: inset 0 0 0 1px #2A343E' : '; box-shadow: inset 0 0 0 1px transparent'),
+        nameStyle: 'min-width: 0; flex: 1; font-size: ' + (n.d === 0 ? 14 : 13.5) + 'px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (ended(n) ? '#9AA6B1' : '#EEF2F5'),
+        wordStyle: 'flex: none; font-size: 12px; font-weight: 600; color: ' + (compact ? '#7F9C7B' : s.c),
+        stepStyle: 'padding: 0 4px 0 24px; font-size: 12px; line-height: 1.35; color: ' + textColor(n) + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis'
+      };
+    });
+
+    const order = ['needs', 'working', 'quiet', 'blocked', 'done', 'failed'];
+    const chips = order.map((k) => {
+      const count = tree.filter((n) => n.s === k).length;
+      const on = filter === k;
+      return {
+        label: S[k].word,
+        count: String(count),
+        pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ filter: on ? null : k }),
+        dot: 'width: 6px; height: 6px; border-radius: 50%; background: ' + (on ? '#0F1216' : S[k].c),
+        style: 'display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; opacity: ' + (count || on ? 1 : 0.55) + '; ' +
+          (on ? 'background: ' + S[k].c + '; color: #0F1216; border: 1px solid ' + S[k].c : 'background: #151A20; color: #C3CCD4; border: 1px solid #222A33')
+      };
+    });
+
+    const scopeParts = [];
+    if (focus) scopeParts.push('Branch: ' + byId[focus].name);
+    if (filter) scopeParts.push('Status: ' + S[filter].word);
+    return {
+      flowCls: 'view' + (played.flow ? ' played' : ''),
+      bands, rows, chips,
+      treeH: String(treeH),
+      treeStyle: 'position: relative; width: 380px; height: ' + treeH + 'px',
+      lake: {
+        x: lakeX.toFixed(1),
+        y: (coord.ly - 3).toFixed(1),
+        w: (mouth(0) - lakeX).toFixed(1),
+        style: 'fill: ' + S[coord.s].c + '; opacity: ' + (dimmed(coord) ? 0.3 : 0.9)
+      },
+      narrowed: !!(focus || filter),
+      scope: scopeParts.length ? scopeParts.join(' · ') : 'Select an agent to focus its branch',
+      scopeStyle: 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (scopeParts.length ? '#C3CCD4' : '#6F7B86'),
+      showAll: () => this.setState({ focus: null, filter: null }),
+      collapsePressed: collapse ? 'true' : 'false',
+      toggleCollapse: () => this.setState({ expandDone: collapse }),
+      collapseStyle: 'flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; ' +
+        (collapse ? 'background: #1B232B; color: #D9E0E6; border: 1px solid #2E3944' : 'background: transparent; color: #8C98A3; border: 1px solid #222A33'),
+      doneCount: String(tree.filter((n) => n.s === 'done').length)
+    };
+  }
+
+  timelineVals({ st, tick, S, tree, byId, ended, kids, fmtK, clock, now, played }) {
+    const selId = st.tlSel || 'mig';
+    const W0 = 16;
+    const LABEL = 120;
+    const TW = 356 - LABEL;
+    const xOf = (m) => 4 + (Math.min(Math.max(m, W0), now) - W0) / (now - W0) * (TW - 12);
+    const LANE = 28, GAP = 2, TOP = 22;
+    const lanesH = tree.length * (LANE + GAP) - GAP;
+    const f1 = (v) => v.toFixed(1);
+    const seg = (a, b) => 'M' + f1(xOf(a)) + ' 14 H' + f1(Math.max(xOf(b), xOf(a) + 2));
+
+    const lanes = tree.map((n, i) => {
+      const sel = n.id === selId;
+      const c = S[n.s].c;
+      const working = n.s === 'working';
+      const sent = n.start - n.q / 60;
+      const runLen = Math.ceil(xOf(n.runEnd) - xOf(n.start)) + 2;
+      return {
+        name: n.name,
+        selected: sel ? 'true' : 'false',
+        aria: n.name + ', ' + S[n.s].word.toLowerCase() + ', show details',
+        pick: () => this.setState({ tlSel: n.id }),
+        style: sel ? 'background: rgba(217,224,230,0.05); box-shadow: inset 0 0 0 1px #2A343E' : '',
+        labelStyle: 'width: ' + LABEL + 'px; flex: none; box-sizing: border-box; padding: 0 8px 0 ' + (8 + n.d * 12) + 'px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (sel ? '#EEF2F5; font-weight: 600' : ended(n) ? '#7D8A96' : '#B5C0CA'),
+        queue: n.q ? seg(sent, n.start) : 'M0 0',
+        queueStyle: n.q ? '' : 'display: none',
+        run: seg(n.start, n.runEnd),
+        runStyle: 'stroke: ' + c + '; stroke-width: 6px; --len: ' + runLen + '; animation-delay: ' + (120 + i * 45) + 'ms; opacity: ' + (ended(n) ? 0.45 : 0.9) + '; transition: stroke var(--t-state) ease, opacity var(--t-state) ease',
+        currentStyle: 'stroke: rgba(238,242,245,0.6); stroke-width: 1.5px; stroke-dasharray: 3 21; stroke-linecap: round; animation-duration: ' + (2.4 / (n.rate || 1)).toFixed(2) + 's; animation-play-state: ' + (working ? 'running' : 'paused') + '; opacity: ' + (working ? 1 : 0),
+        wait: n.s === 'needs' ? seg(n.runEnd, now) : 'M0 0',
+        waitStyle: n.s === 'needs' ? 'stroke: #F2C14E; stroke-width: 6px; stroke-dasharray: 2 2' : 'display: none'
+      };
+    });
+
+    const ticks = [20, 25, 30, 35].filter((m) => m < now - 0.5).map((m) => ({
+      label: m + 'm',
+      lineStyle: 'position: absolute; top: ' + (TOP - 4) + 'px; left: ' + (12 + LABEL + xOf(m)).toFixed(1) + 'px; width: 1px; height: ' + (lanesH + 4) + 'px; background: #1A2028',
+      labelStyle: 'position: absolute; top: 2px; left: ' + (12 + LABEL + xOf(m) - 14).toFixed(1) + 'px; width: 28px; text-align: center; font-size: 10px; color: #5F6B76'
+    }));
+    const nowX = 12 + LABEL + xOf(now);
+
+    const n = byId[selId];
+    const s = S[n.s];
+    const parent = n.parent ? byId[n.parent].name : 'you';
+    const spawned = kids(n);
+    const runSecs = n.s === 'needs' ? n.el : n.secs;
+    return {
+      cls: 'view' + (played.timeline ? ' played' : ''),
+      trackW: String(TW),
+      boardStyle: 'position: relative; height: ' + (TOP + lanesH + 6) + 'px',
+      ticks,
+      lanes,
+      nowStyle: 'position: absolute; top: ' + (TOP - 4) + 'px; left: ' + nowX.toFixed(1) + 'px; width: 1px; height: ' + (lanesH + 4) + 'px; background: #63B6CC; opacity: 0.6',
+      nowLabelStyle: 'position: absolute; top: 2px; left: ' + (nowX - 24).toFixed(1) + 'px; width: 28px; text-align: right; font-size: 10px; color: #63B6CC',
+      sel: {
+        name: n.name,
+        word: n.d === 0 ? n.word : s.word,
+        wordStyle: 'flex: none; font-size: 12px; font-weight: 600; color: ' + s.c,
+        kind: n.kind,
+        model: n.m,
+        facts: [
+          { label: 'Sent by', value: parent },
+          { label: 'Queued before start', value: n.q ? clock(n.q) : 'none' },
+          { label: n.s === 'needs' ? 'Ran, then waiting' : ended(n) ? 'Ran for' : 'Running for', value: clock(runSecs) + (n.s === 'needs' ? ' + ' + clock(n.wait + tick) : '') },
+          { label: 'Tokens', value: fmtK(n.tok) },
+          { label: 'Cache hit', value: n.cache + '%' },
+          { label: 'Spawned', value: spawned.length ? spawned.map((k) => k.name).join(', ') : 'none' }
+        ]
+      }
+    };
+  }
+
+  ledgerVals({ played }) {
+    const I = this.icons();
+    const ink = { opus: '#AEB9C3', sonnet: '#6E7B87', haiku: '#3F4A55' };
+    const days = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+    const opus = [0.6, 0.1, 0.0, 0.9, 1.1, 0.7, 0.8];
+    const sonnet = [0.5, 0.1, 0.05, 0.7, 0.8, 0.9, 0.5];
+    const haiku = [0.2, 0.05, 0.02, 0.3, 0.25, 0.35, 0.2];
+    const wait = [14, 0, 0, 22, 18, 11, 7];
+    const X = (i) => 28 + i * 54;
+    const MID = 92, SCALE = 58;
+    const tot = days.map((_, i) => opus[i] + sonnet[i] + haiku[i]);
+    const edges = [[], [], [], []];
+    days.forEach((_, i) => {
+      let y = MID - tot[i] * SCALE / 2;
+      edges[0].push(y);
+      y += opus[i] * SCALE; edges[1].push(y);
+      y += sonnet[i] * SCALE; edges[2].push(y);
+      y += haiku[i] * SCALE; edges[3].push(y);
+    });
+    const smooth = (ys, rev) => {
+      const idx = ys.map((_, i) => i);
+      if (rev) idx.reverse();
+      let d = '';
+      idx.forEach((i, k) => {
+        if (k === 0) { d += (rev ? ' L' : 'M') + X(i) + ' ' + ys[i].toFixed(1); return; }
+        const p = idx[k - 1];
+        const xm = (X(p) + X(i)) / 2;
+        d += ' C' + xm + ' ' + ys[p].toFixed(1) + ' ' + xm + ' ' + ys[i].toFixed(1) + ' ' + X(i) + ' ' + ys[i].toFixed(1);
+      });
+      return d;
+    };
+    const names = ['opus', 'sonnet', 'haiku'];
+    const layer = (li) => smooth(edges[li], false) + smooth(edges[li + 1], true) + ' Z';
+    const WY = (m) => 222 - m * 1.6;
+    const notes = [];
+    days.forEach((d, i) => {
+      notes.push({ text: tot[i].toFixed(2) + 'M', style: 'position: absolute; top: ' + (edges[0][i] - 17).toFixed(0) + 'px; left: ' + (X(i) - 22) + 'px; width: 44px; text-align: center; font-size: 10px; color: #9AA6B1' });
+      if (wait[i]) notes.push({ text: wait[i] + 'm', style: 'position: absolute; top: ' + (WY(wait[i]) - 17) + 'px; left: ' + (X(i) + 4) + 'px; font-size: 10px; color: #C9A84A' });
+    });
+    days.forEach((d, i) => notes.push({ text: d, style: 'position: absolute; top: 4px; left: ' + (X(i) - 22) + 'px; width: 44px; text-align: center; font-size: 10px; color: #5F6B76' }));
+
+    const raw = [
+      ['Order export to CSV', '38m', { opus: 0.44, sonnet: 0.52, haiku: 0.11 }],
+      ['Flaky e2e on checkout', '1h 05m', { opus: 0.2, sonnet: 0.7, haiku: 0.04 }],
+      ['Planner API pagination', '44m', { opus: 0.3, sonnet: 0.35, haiku: 0.06 }],
+      ['Webhook docs', '21m', { opus: 0, sonnet: 0.13, haiku: 0.2 }],
+      ['Dependency bumps', '17m', { opus: 0, sonnet: 0.04, haiku: 0.25 }]
+    ];
+    const max = 1.07;
+    const tasks = raw.map(([name, time, parts], i) => {
+      const sum = parts.opus + parts.sonnet + parts.haiku;
+      return {
+        name, time,
+        tokens: sum >= 1 ? sum.toFixed(2) + 'M' : Math.round(sum * 1000) + 'k',
+        barStyle: 'display: flex; gap: 2px; height: 8px; width: ' + (sum / max * 100).toFixed(1) + '%; animation-delay: ' + (300 + i * 70) + 'ms',
+        parts: names.filter((m) => parts[m] > 0).map((m) => ({ style: 'border-radius: 2px; background: ' + ink[m] + '; flex: ' + parts[m] + ' 1 0' }))
+      };
+    });
+    const hint = (icon, color, text) => ({ d: I[icon].d, fill: I[icon].fill ? 'fill: currentColor' : 'fill: none', iconStyle: 'flex: none; margin-top: 2px; color: ' + color, text });
+    const hints = [
+      hint('dot', '#E5534B', 'Flaky e2e on checkout ran the same worker 3 times. 410k tokens went to runs that failed.'),
+      hint('idea', '#AEB9C3', 'Opus subagents did 9 read-only searches this week. Haiku does that for about a tenth of the tokens.'),
+      hint('question', '#F2C14E', 'Monday had 22 minutes of workers waiting for you, most of it before 10:00.')
+    ];
+    const periods = ['Run', 'Day', 'Week'].map((label) => {
+      const on = label === 'Week';
+      return {
+        label,
+        pressed: on ? 'true' : 'false',
+        style: 'border: 0; border-radius: 6px; padding: 4px 9px; font-size: 12px; ' + (on ? 'background: #26303A; color: #EEF2F5; font-weight: 600' : 'background: transparent; color: #8D99A4')
+      };
+    });
+    const ticks = days.map((_, i) => 'M' + X(i) + ' ' + edges[3][i].toFixed(1) + ' L' + X(i) + ' ' + (WY(wait[i]) - 3)).join(' ');
+    return {
+      cls: 'view' + (played.ledger ? ' played' : ''),
+      periods,
+      layerOpus: layer(0), layerSonnet: layer(1), layerHaiku: layer(2),
+      ticks,
+      waitLine: days.map((_, i) => (i ? 'L' : 'M') + X(i) + ' ' + WY(wait[i])).join(' '),
+      waitDots: days.map((_, i) => 'M' + (X(i) - 2.5) + ' ' + WY(wait[i]) + ' a2.5 2.5 0 1 0 5 0 a2.5 2.5 0 1 0 -5 0').join(' '),
+      notes, tasks, hints
+    };
+  }
+}
+</script>
+</body>
+</html>

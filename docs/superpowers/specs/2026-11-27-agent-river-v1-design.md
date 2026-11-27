@@ -1,0 +1,240 @@
+# Agent River v1: design
+
+Date: 2026-11-27. Status: draft, waiting for the author's approval.
+
+Inputs: `docs/brief.md`, `PRODUCT.md`, `docs/design/direction.md`, `docs/research/*.md`, the canvas
+https://claude.ai/artifact/6wdtoMZUjj6PUsidEncf3X (boards "v3 · Flow" and "v4 · A · Runs: dropdown in title").
+
+## Intent
+
+One developer runs several Claude Code coordinator sessions in Orca. Each coordinator dispatches Orca
+workers into their own worktrees, workers dispatch workers, and every session spawns subagents. Today
+nothing shows in one place who sent what to whom, who is actually working, who is stuck, who waits for
+the user, and where the tokens go. The plugin answers that in Orca's right sidebar, live, at a glance.
+
+## Decisions taken in the brainstorm
+
+1. **Own plugin, not built on Subagent Graph.** `chandraliuswanto/orca-subagent-graph` 0.4.2 reads only
+   the `orca orchestration` CLI, so it has no tokens, no current step, no "quiet", no in-session
+   subagents. Most of its code serves paired servers and slow CLI polling (about 150 ms per call). We
+   borrow: building the tree from `creator_dispatch_id` with follow-ups folded into one node, running
+   `.ts` directly on Node 24 with `node --test`, and its CLI-path discovery. We offer its Linux
+   screen-reader bug (its issue 1) a fix upstream as a separate small PR, after v1.
+2. **Scope: Flow and Timeline tabs plus all quick actions.** Ledger is dropped from v1: per-agent and
+   per-run tokens already sit in Flow, and cross-run history would need an index, the most expensive
+   part of the data layer. A one-line model split (`Opus 402k · Sonnet 520k · Haiku 110k`) goes into the
+   header instead.
+3. **Several live runs, one shown at a time: variant A.** The run title is a dropdown listing live runs.
+   By default it shows the run whose coordinator lives in the workspace active in Orca. When another run
+   has something waiting for the user, a saffron button under the title names it and opens the list.
+4. **"Needs you" means blocked on the user only:** an open permission prompt or question, a pending
+   decision gate, or a coordinator that finished its turn while nothing else can move the run (exact
+   rule in the status table). A worker waiting for its coordinator's answer is **Blocked** (lilac),
+   not "Needs you".
+5. **Claude Code only, this machine only.** No Codex, no paired servers.
+
+## Goals
+
+- Every agent's status readable in one glance, in a word and an Orca icon, never colour alone.
+- Live: status, current step and token counters update without a refresh, within about 2 s.
+- Covers the real shape: coordinator, workers, nested workers, subagents inside each session.
+- Quick actions reach an agent's chat or worktree in one click.
+- Cheap: an always-on panel must not make Orca slower with many sessions or large transcripts.
+
+## Non-goals (v1)
+
+- Ledger, cross-run history, per-day spend.
+- Codex, Pi and other agents; paired Orca servers.
+- Billing-accurate cost. Cost is an estimate from list prices, labelled "est.".
+- Orchestration steering beyond the listed quick actions.
+
+## Anti-goals
+
+- A dashboard that looks impressive but cannot tell which worker is stuck.
+- Polling that re-reads whole transcripts or spawns a CLI process per tick.
+- Writing to any Orca database, or reading Orca's settings database.
+
+## Approaches considered
+
+The author handed the "how" to the designer; these are the designer's calls.
+
+**Data source**
+
+| | Approach | Trade-off |
+|---|---|---|
+| A | `orca` CLI only (as Subagent Graph) plus transcripts found by worktree path | Supported surface, but a Node start-up per call, polling, and a guessed transcript join |
+| B | **Read-only SQLite reads of `orchestration.db` and `agent-session-domain.db`, incremental transcript tails, Orca host events for live state; the CLI only for actions** | Fast and exact; both databases are internal and may change between Orca versions |
+| C | Claude Code hooks or OpenTelemetry into a collector | Needs setup outside Orca, token metrics carry no `agent_id` |
+
+**Picked B.** The schema risk is contained by one thin reader per database that checks the columns it
+uses at start-up and reports a precise error in the panel when they are missing ("Orca 1.4.x changed
+`dispatch_contexts`; tree unavailable"). Orca has an open request for a plugin API for orchestration
+data; when it lands, the reader is the only module to swap.
+
+**Panel rendering**
+
+| | Approach | Trade-off |
+|---|---|---|
+| A | Vanilla DOM | No dependency, but the river needs stable elements across updates (CSS `d` transitions), so we would hand-write a differ |
+| B | **Preact + htm, vendored as one ES module file, no build step** | About 5 KB; keyed diffing keeps SVG paths alive so transitions run; matches the mockup's template + `renderVals` shape |
+| C | React + Vite build | Familiar, but a build step and a bundle for one panel |
+
+**Picked B.**
+
+## Domain model
+
+Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
+
+- **Run**: id, objective, coordinator (an Agent), created at, elapsed, totals (tokens by model, rate),
+  `waitingCount` (agents in Needs you).
+- **Agent**: id, kind (`coordinator | worker | subagent`), name, parent id, model, status, current
+  step (one line), started at, ended at, queued for (dispatched minus created), own usage, live rate,
+  last output at, and for workers: dispatch id, task title, worktree path, Orca session id.
+- **Usage**: per model: input, output, cache read, cache creation. "Tokens" shown = input + output +
+  cache creation (cache reads are listed separately in the detail line, they are cheap and would
+  dwarf everything else). Cost = list price table per model, a small constant table in code.
+- **Status** and how it is derived (first match wins):
+
+| Status | Rule |
+|---|---|
+| Failed | dispatch `failed` or `circuit_broken`; for a subagent, its tool result is an error |
+| Done | dispatch `completed`; subagent meta `finished: true`; a coordinator whose run has every task terminal and no active dispatch |
+| Needs you | Orca state `blocked` (chat: permission prompt open) or `waiting` (chat: AskUserQuestion open); a pending decision gate on the agent's task; the coordinator is idle (Orca `done`) while none of its workers is live and the run has unfinished tasks |
+| Blocked | an open question thread asked by this worker (`question_threads` not answered or closed); a worker whose own chat is idle while its child workers are live; the coordinator idle while its workers are live (step: "Waiting for 3 workers") |
+| Quiet N min | otherwise working, but nothing appended for N min to the session's transcript **or to any of its live subagents' transcripts** (N = 3, a plugin setting). A session whose own transcript is still while a subagent writes is Working, step "Waiting for subagent <name>" (designer's call; the v3 mockup shows `api-export` Quiet next to a working subagent, which this rule overrides) |
+| Working | otherwise |
+
+**Which runs are live** (designer's call): a run is live while its coordinator session is open in Orca
+and it has a non-terminal task or an active dispatch, or had transcript activity in the last 60 min.
+The dropdown lists live runs, Needs-you runs first. When the active workspace has no live run, the
+panel shows the live run that most recently needed the user, else the most recently active one; with
+no live run at all it shows an empty state ("No live runs. Start a coordinator and its workers appear
+here."). Plain Claude sessions without an orchestration run are out of scope for v1.
+
+Orca's states for chat sessions (source: `structured-agent-session-agent-status.ts:21-33` in
+stablyai/orca at 9625a5b0236): `blocked` = permission prompt open, `waiting` = AskUserQuestion open,
+`working` = running, `done` = idle, turn finished. Terminal Claude maps differently (permission →
+`waiting`) but every worker in this setup is a chat. For the lead's own state use `mainAgent.state`:
+the top-level state folds live subagents in (`agent-lead-status-fold.ts:24-41`).
+
+- **Current step**: from the transcript tail: the latest tool call rendered as a short sentence
+  ("Reading src/export/csv.ts", "Running pnpm test --filter export"), else the first line of the latest
+  assistant text. For Needs you: the prompt or question itself.
+- **Tree**: coordinator from `runs.coordinator_orca_session_id`; workers from `dispatch_contexts`
+  (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, rows whose creator
+  is their own assignee ignored, as the schema comments say); subagents from
+  `<transcript>/subagents/agent-*.meta.json`, nested by `toolUseId` and `spawnDepth`.
+
+## Joining Orca sessions to Claude transcripts
+
+Orca's session id is not Claude's session id. `agent-session-domain.db` →
+`agent_session_records.record_json` → `providerHandleChain[].handle.sessionId` gives the Claude session
+ids of one Orca session (a list: `/clear` starts a new transcript), and `location.workspaceId` gives the
+worktree path, so the transcript is `~/.claude/projects/<encoded path>/<claudeSessionId>.jsonl`.
+Verified on one worker on 2026-11-27. A worker node is one session: its root dispatch plus the
+follow-ups folded into it. In the author's data (83 dispatches, 72 sessions) a session is shared only
+by follow-ups, never by unrelated dispatches, so a node's usage is its whole transcript and no
+per-dispatch time windows are needed. If the builder meets a session shared by two non-follow-up
+dispatches, the later one becomes the node and the earlier one is shown done (designer's call).
+
+A supported join also exists, for live sessions only: `agents.list` and `agent.status.changed` carry
+Claude's `sessionId`, and the event's `paneKey` (`structured-agent-session-<orcaSessionId>:…`) carries
+Orca's id. It does not cover sessions that finished before the plugin started, so the database stays
+the single join path (one code path); the event pair is the replacement route if Orca changes
+`agent-session-domain.db`.
+
+## Architecture
+
+```
+orca-plugin.json          trusted-worker, main src/worker.ts, one html panel, one status bar item
+src/worker.ts             wiring only: start sources, publish snapshots, route actions
+src/sources/orchestration.ts   read-only node:sqlite reader for orchestration.db (+ schema check)
+src/sources/sessions.ts        read-only reader for agent-session-domain.db (Orca id -> Claude ids, path)
+src/sources/transcripts.ts     incremental JSONL tail per file (byte offset, partial-line buffer)
+src/sources/orca.ts            host API: agents.list + agent.status.changed
+src/domain/*.ts                Run/Agent model, status rules, usage, pricing, step text (pure)
+src/actions.ts                 quick actions -> CLI calls / host calls
+src/cli.ts                     find and run the orca CLI (borrowed, screen-reader safe)
+panel/index.html, panel/app.js, panel/river.js (pure geometry), panel/vendor/preact-htm.js, panel/fonts/
+```
+
+**Update loop.**
+- Databases: open read-only once; every 2 s check `PRAGMA data_version` and re-query only when it
+  changed. No CLI calls for reading.
+- Transcripts: `fs.watch` on the files of live agents, with a 2 s `stat` fallback; on growth read only
+  the new bytes. Finished agents are read once and not watched.
+- Orca state: `agent.status.changed` events, plus `agents.list` at start.
+- The worker keeps the model in memory and posts one compact snapshot of the shown run (and a summary
+  line per other live run) at most once per second, and only when it changed. Well under the 256 KiB
+  and 200 posts per 10 s limits.
+- The panel ticks clocks and the river's current locally every second; it never polls the worker.
+- Panel hidden: the worker keeps only the status bar summary current and stops watching transcripts
+  except for the "last output at" check, which uses `stat`.
+
+**Status bar item:** "2 need you · 5 working" (hidden when nothing is live), updated with
+`statusBar.update`; tone `warning` while something needs the user; click opens the panel.
+
+## Quick actions
+
+| Action | Route |
+|---|---|
+| Open chat | No host method or CLI command focuses a chat (only `terminal.focus`, which needs a terminal). v1 shows the chat's workspace with `workspace.open`; the chat is a tab there. A precise "focus chat by Orca session id" is a feature request to Orca, filed after v1 |
+| Open worktree | `workspace.open` for the worker's workspace |
+| Read output | `orca orchestration worker-read --dispatch <id>`, shown in the panel; for a subagent, its transcript tail |
+| Stop | `orca orchestration worker-stop --dispatch <id>`; confirm in the panel first; workers only |
+| Retry | a message to the run's coordinator (`orca orchestration send --to run:<id>`): "Retry task <title> (dispatch <id>)"; the coordinator owns re-dispatching |
+| Merge | a message to the run's coordinator: "Merge <worker> into the run branch"; the plugin never runs git writes |
+| Review diff | `orca file open-changed --worktree <selector> --mode diff` (desktop only) |
+| Reply, coordinator idle | an inline text field; sends `orca orchestration send --to orca_session_id:<coordinator>`; it arrives as orchestration mail and wakes the chat |
+| Reply, permission prompt | "Open chat" (primary) and "Deny…" with a reason (`orca orchestration deny --dispatch <id> --prompt <approvalId> --reason …`). No Allow: `orchestration approve` is hidden and refused unless the user turns on "Let coordinators approve worker permission prompts" |
+| Reply, AskUserQuestion | "Open chat" only; the question is answered in the chat |
+| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option (designer's call: gates are treated as the user's decisions; the author has no gates in the current data, so this was not seen live) |
+
+The sender of `orchestration send` from the plugin worker is unresolved: the CLI takes `--from`, falls
+back to `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal; whether
+the server accepts an arbitrary `--from` for an ordinary message is untested. The spike settles it. If
+it fails, Retry, Merge and Reply fall back to "Open chat" with the text copied to the clipboard.
+
+## Visual design
+
+The canvas is the spec: board "v3 · Flow, status first" for Flow and Timeline, board
+"A · Runs: dropdown in title" for the header. Changes from v3: no Ledger tab; model split line; run
+dropdown and "other run needs you" button. Rules from the brief stand (colour means status only,
+Orca's status icons, Geist and Geist Mono shipped in the plugin, motion cheap and off under reduced
+motion, collapse finished bands past about 12).
+
+## Errors
+
+- Schema check fails: the panel shows which table or column is missing and the Orca version; the
+  status bar item shows "river ?". No crash loop.
+- CLI not found: actions that need it are disabled with a tooltip naming the setting.
+- A transcript that cannot be found: the agent shows "no transcript" in its meta line; tree and status
+  still work.
+- Every action reports success or the CLI's error text in a toast inside the panel.
+
+## Testing
+
+Tests where they earn their place: the status rules, the tree builder, follow-up folding, usage
+attribution by time window, the incremental JSONL reader (partial lines, truncation, rotation), the
+step-text formatter and the river geometry. Fixtures: small hand-written JSONL files and a SQLite file
+built inside the test with only the columns we read. Run with `node --test`. No tests for wiring.
+Visual check of the panel with `orca plugin shot`.
+
+## First step: spike
+
+The plan starts with a throwaway spike, before any real code, to confirm what no one has run yet:
+an html panel with inline SVG and CSS animation renders in Orca; the worker can open both databases
+read-only while Orca writes them; `agent.status.changed` reaches a plugin for chat sessions (the
+source says yes); the plugin worker can find and run the CLI; `orchestration send` from the worker is
+accepted and who it says sent it; `file open-changed --worktree` opens another worktree's diff;
+`gate-resolve` works from the worker.
+
+Branch point after the spike (designer's call): if live status events do not reach the plugin for
+chats, poll `agents.list` every 2 s instead (same data, cheap). If the databases cannot be read while
+Orca writes them, stop and come back to the design before building further: that is the core of
+approach B, and falling back to CLI polling would change the update loop and the cost budget.
+
+## Left to the builder
+
+File-level layout inside the modules above, the exact JSONL parsing details, the snapshot format, the
+price table values, and copy for errors and toasts.

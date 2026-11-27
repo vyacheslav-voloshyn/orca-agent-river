@@ -39,7 +39,7 @@ One developer on Linux (Omarchy, Hyprland) using Orca with Claude Code. The pane
 
 ## Design
 
-The chosen mockup is `docs/design/mockups/Flow.dc.html` (board "v3 · Flow, status first", with Flow, Timeline and Ledger tabs). The other mockups are earlier rounds kept for reference: `Main`, `Timeline`, `Stats` (v1, plain tree), `River`, `Strip`, `Ledger` (v2, first token-river round). The design direction ("token river") is in `docs/design/direction.md`; product context for design work is in `PRODUCT.md`.
+The chosen mockup is `docs/design/mockups/Flow.dc.html` (board "v3 · Flow, status first", with Flow, Timeline and Ledger tabs). v1 drops the Ledger tab and takes its header from `RunsDropdown.dc.html` (board "v4 · A · Runs: dropdown in title"; `RunsChips` and `RunsStacked` are the rejected variants). Decisions are in `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`. The other mockups are earlier rounds kept for reference: `Main`, `Timeline`, `Stats` (v1, plain tree), `River`, `Strip`, `Ledger` (v2, first token-river round). The design direction ("token river") is in `docs/design/direction.md`; product context for design work is in `PRODUCT.md`.
 
 Live canvas with all rounds: https://claude.ai/artifact/6wdtoMZUjj6PUsidEncf3X
 
@@ -81,7 +81,7 @@ The closest existing work is the community Orca plugin `chandraliuswanto/orca-su
 ## Open questions and risks
 
 1. Nothing has been rendered in a live Orca yet; the first spike should load an html panel with the river and a worker posting fake data, then `orca plugin shot` it.
-2. Does Orca's session id match Claude's session id, so a dispatch row can be joined to its transcript? Unverified.
+2. Does Orca's session id match Claude's session id? No; the join goes through `agent-session-domain.db` (see the v1 design).
 3. The orchestration.db schema is internal. The worker needs a thin, versioned reader that fails loudly.
 4. Transcripts can be large: read incrementally from the last byte offset, never re-read whole files on every tick.
 5. Reply, stop and retry go through `orca orchestration` commands; each needs checking.
