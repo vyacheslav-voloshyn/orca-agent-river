@@ -1,0 +1,253 @@
+import type {
+  AgentView, DispatchRow, OrcaState, RunRow, RunSummary, RunView, Snapshot, SnapshotError, StatusKey, TranscriptSummary, Usage, World
+} from './types.ts'
+import { deriveStatus } from './status.ts'
+import type { StatusInput, StatusResult } from './status.ts'
+import { buildTree } from './tree.ts'
+import type { TreeNode } from './tree.ts'
+import { rateKPerMin } from './transcript.ts'
+import { addUsage, costUsd, shownTokens, totalShown } from './usage.ts'
+
+export type SnapshotOptions = { quietMin: number; cliFound: boolean; sendSupported: boolean; error: SnapshotError | null }
+
+const ACTIVITY_WINDOW_MS = 60 * 60_000
+const MODEL_ORDER = ['Opus', 'Sonnet', 'Haiku']
+
+const taskOpen = (status: string) => status !== 'completed' && status !== 'failed'
+const dispatchActive = (d: DispatchRow) => d.status === 'pending' || d.status === 'dispatched'
+const ended = (s: StatusKey) => s === 'done' || s === 'failed'
+
+// Recent transcript activity keeps a run live even when its coordinator chat has no tab row
+// (spike check h). Open work counts only while the coordinator chat is open, so a run whose
+// coordinator id is null (none recorded, or a stale generation) is live from activity alone and an
+// abandoned run with a stuck dispatch ages out.
+export function isLive(world: World, run: RunRow, now: number): boolean {
+  const last = lastActivity(world, run)
+  if (last !== null && now - last <= ACTIVITY_WINDOW_MS) return true
+  const id = run.coordinatorOrcaSessionId
+  if (id === null || world.sessions.get(id)?.open !== true) return false
+  return world.tasks.some((t) => t.runId === run.id && taskOpen(t.status)) ||
+    world.dispatches.some((d) => d.runId === run.id && dispatchActive(d))
+}
+
+export function buildSnapshot(world: World, now: number, opts: SnapshotOptions): Snapshot {
+  const built = world.runs.filter((r) => isLive(world, r, now)).map((r) => buildRun(world, r, now, opts.quietMin))
+  built.sort((a, b) => b.lastActivity - a.lastActivity)
+  const focused = world.focusedWorkspaceId
+  const waiting = built.filter((b) => b.waitingSince !== null).sort((a, b) => b.waitingSince! - a.waitingSince!)
+  const shown =
+    built.find((b) => b.view.id === world.pickedRunId) ??
+    (focused !== null ? built.find((b) => b.workspaceId === focused) : undefined) ??
+    waiting[0] ??
+    built[0]
+  const runs: RunSummary[] = [...built]
+    .sort((a, b) => Number(b.view.waitingCount > 0) - Number(a.view.waitingCount > 0))
+    .map(({ view }) => ({ id: view.id, objective: view.objective, waitingCount: view.waitingCount, tokens: view.tokens }))
+  return { at: now, run: shown?.view ?? null, runs, error: opts.error, cliFound: opts.cliFound, sendSupported: opts.sendSupported }
+}
+
+type BuiltRun = { view: RunView; lastActivity: number; waitingSince: number | null; workspaceId: string | null }
+
+function buildRun(world: World, run: RunRow, now: number, quietMin: number): BuiltRun {
+  const tasks = world.tasks.filter((t) => t.runId === run.id)
+  const dispatches = world.dispatches.filter((d) => d.runId === run.id)
+  const titleOf = new Map(tasks.map((t) => [t.id, t.title]))
+  const claudeIds = (orcaSessionId: string | null) => (orcaSessionId ? world.sessions.get(orcaSessionId)?.claudeSessionIds ?? [] : [])
+  const workspaceOf = (orcaSessionId: string | null) => (orcaSessionId ? world.sessions.get(orcaSessionId)?.workspaceId ?? null : null)
+
+  const nodes = buildTree(run, dispatches, (orcaSessionId) =>
+    claudeIds(orcaSessionId).flatMap((cid) =>
+      (world.subagents.get(cid) ?? []).map((meta) => ({
+        meta, claudeSessionId: cid, spawned: world.transcripts.get('sub:' + meta.agentId)?.spawnedToolUseIds ?? []
+      }))
+    )
+  )
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const children = new Map<string, TreeNode[]>()
+  for (const n of nodes) if (n.parentId) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
+  const kids = (n: TreeNode) => children.get(n.id) ?? []
+  const subagentsUnder = (n: TreeNode): TreeNode[] => kids(n).filter((c) => c.kind === 'subagent').flatMap((c) => [c, ...subagentsUnder(c)])
+
+  const runHasOpenTasks = tasks.some((t) => taskOpen(t.status))
+  const runDone = tasks.length > 0 && !runHasOpenTasks && !dispatches.some(dispatchActive)
+  const pendingGates = world.gates.filter((g) => g.runId === run.id && g.status === 'pending')
+  const workerTasks = new Set(nodes.flatMap((n) => (n.kind === 'worker' ? [n.dispatches.at(-1)!.taskId] : [])))
+  // A gate on a task no worker node holds would be shown nowhere, so the coordinator carries it.
+  const orphanGate = pendingGates.find((g) => !workerTasks.has(g.taskId)) ?? null
+
+  const views = new Map<string, AgentView>()
+  const lastOutput = new Map<string, number | null>()
+  const usageOf = new Map<string, Usage>()
+  // Reverse pre-order visits every descendant before its ancestor, so child statuses are known.
+  for (const node of [...nodes].reverse()) {
+    const sessionIds = node.kind === 'subagent' ? [] : claudeIds(node.orcaSessionId)
+    const keys = node.subagent ? ['sub:' + node.subagent.meta.agentId] : sessionIds
+    const t = transcripts(world, keys, now)
+    const liveWorkers = (node.kind === 'coordinator' ? nodes : kids(node))
+      .filter((c) => c.kind === 'worker' && !ended(views.get(c.id)!.status))
+      .map((c) => views.get(c.id)!.name)
+    const liveSubagents = subagentsUnder(node)
+      .filter((c) => !ended(views.get(c.id)!.status))
+      .map((c) => ({ name: views.get(c.id)!.name, lastOutputAt: lastOutput.get(c.id) ?? null }))
+
+    const first = node.dispatches[0] as DispatchRow | undefined
+    const last = node.dispatches.at(-1)
+    const dispatchIds = new Set(node.dispatches.map((d) => d.id))
+    const orca = node.kind === 'subagent' ? null : newestState(world, sessionIds)
+    const sub = node.subagent
+    const spawner = sub ? [sub.claudeSessionId, ...(byId.get(node.parentId!)?.subagent ? ['sub:' + byId.get(node.parentId!)!.subagent!.meta.agentId] : [])] : []
+
+    let name: string
+    let startedAt: number | null
+    if (node.kind === 'coordinator') {
+      name = 'Coordinator'
+      startedAt = run.createdAt
+    } else if (sub) {
+      name = sub.meta.description || sub.meta.agentType
+      startedAt = t.newest?.firstAt ?? null
+    } else {
+      name = titleOf.get(first!.taskId) ?? first!.id
+      startedAt = first!.dispatchedAt ?? first!.createdAt
+    }
+
+    const input: StatusInput = {
+      kind: node.kind,
+      dispatchStatus: last?.status ?? null,
+      superseded: node.superseded,
+      subagentFinished: sub ? sub.meta.finished : null,
+      subagentErrored: sub !== null && spawner.some((k) => world.transcripts.get(k)?.erroredToolUseIds.includes(sub.meta.toolUseId)),
+      orca,
+      approval: world.approvals.find((a) => dispatchIds.has(a.dispatchId)) ?? null,
+      gate: last ? pendingGates.find((g) => g.taskId === last.taskId) ?? null : node.kind === 'coordinator' ? orphanGate : null,
+      openQuestion: world.questions.some((q) => dispatchIds.has(q.dispatchId) && q.status === 'pending'),
+      ask: t.newest?.ask?.text ?? null,
+      liveChildWorkers: liveWorkers,
+      runDone, runHasOpenTasks,
+      startedAt, lastOutputAt: t.newest?.lastOutputAt ?? null,
+      liveSubagents,
+      step: t.newest?.step ?? null, now, quietMin
+    }
+    const sessionless = node.kind === 'coordinator' && (run.coordinatorOrcaSessionId === null || (!t.found && orca === null))
+    const s = sessionless ? sessionlessCoordinator(input, [...lastOutput.values()]) : deriveStatus(input)
+
+    let endedAt: number | null = null
+    if (last) endedAt = last.completedAt
+    else if (sub && ended(s.status)) endedAt = t.newest?.lastOutputAt ?? null
+
+    let workspaceId: string | null
+    if (sub) {
+      let owner = byId.get(node.parentId!)!
+      while (owner.subagent) owner = byId.get(owner.parentId!)!
+      workspaceId = workspaceOf(owner.orcaSessionId)
+    } else {
+      workspaceId = workspaceOf(last ? last.assigneeOrcaSessionId : node.orcaSessionId)
+    }
+
+    lastOutput.set(node.id, t.newest?.lastOutputAt ?? null)
+    usageOf.set(node.id, t.usage)
+    views.set(node.id, {
+      id: node.id, kind: node.kind, name, parentId: node.parentId, depth: node.depth,
+      model: t.newest?.model ?? null, status: s.status, quietMin: s.quietMin, step: s.step, ask: s.ask,
+      startedAt, endedAt,
+      queuedMs: first && first.dispatchedAt !== null ? first.dispatchedAt - first.createdAt : null,
+      waitingSince: s.status === 'needs' ? orca?.since ?? null : null,
+      tokens: totalShown(t.usage), cacheRead: t.cacheRead, cacheHitPct: t.cacheHitPct, costUsd: costUsd(t.usage),
+      rateKPerMin: t.rate,
+      transcript: t.found,
+      dispatchId: last?.id ?? null,
+      workspaceId, orcaSessionId: node.orcaSessionId
+    })
+  }
+
+  const agents = nodes.map((n) => views.get(n.id)!)
+  let total: Usage = {}
+  for (const u of usageOf.values()) for (const [family, m] of Object.entries(u)) total = addUsage(total, family, m)
+  const rank = (m: string) => (MODEL_ORDER.includes(m) ? MODEL_ORDER.indexOf(m) : MODEL_ORDER.length)
+  const byModel = Object.entries(total)
+    .map(([model, m]) => ({ model, tokens: shownTokens(m) }))
+    .filter((x) => x.tokens > 0)
+    .sort((a, b) => rank(a.model) - rank(b.model) || b.tokens - a.tokens)
+  const waits = agents.filter((a) => a.status === 'needs')
+  const since = waits.map((a) => a.waitingSince).filter((x): x is number => x !== null)
+
+  return {
+    view: {
+      id: run.id, objective: run.objective, createdAt: run.createdAt, waitingCount: waits.length,
+      tokens: totalShown(total), costUsd: costUsd(total),
+      rateKPerMin: agents.filter((a) => a.status === 'working').reduce((sum, a) => sum + a.rateKPerMin, 0),
+      byModel, agents
+    },
+    lastActivity: lastActivity(world, run) ?? run.updatedAt,
+    waitingSince: since.length ? Math.max(...since) : null,
+    workspaceId: workspaceOf(run.coordinatorOrcaSessionId)
+  }
+}
+
+// A coordinator with no session to read (a terminal coordinator, or a null or stale id) has no
+// idle signal, so it never needs the user on its own; only a gate it carries does. Its quiet time
+// counts from the run's newest output, since it has none of its own.
+function sessionlessCoordinator(i: StatusInput, agentOutputs: (number | null)[]): StatusResult {
+  if (i.runDone) return { status: 'done', step: '', ask: null, quietMin: null }
+  if (i.gate) return { status: 'needs', step: i.gate.question, ask: { kind: 'gate', gateId: i.gate.id, text: i.gate.question, options: i.gate.options }, quietMin: null }
+  const n = i.liveChildWorkers.length
+  if (n > 0) return { status: 'blocked', step: n === 1 ? `Waiting for its worker ${i.liveChildWorkers[0]}` : `Waiting for ${n} workers`, ask: null, quietMin: null }
+  const outputs = agentOutputs.filter((x): x is number => x !== null)
+  const last = outputs.length ? Math.max(...outputs) : null
+  return { status: 'quiet', step: 'No transcript', ask: null, quietMin: last === null ? null : Math.floor((i.now - last) / 60_000) }
+}
+
+type Transcripts = {
+  found: boolean; newest: TranscriptSummary | null; usage: Usage
+  cacheRead: number; cacheHitPct: number | null; rate: number
+}
+
+// Several Claude ids per Orca session after /clear: usage adds up, the rest comes from the newest.
+function transcripts(world: World, keys: string[], now: number): Transcripts {
+  let newest: TranscriptSummary | null = null
+  let usage: Usage = {}
+  let rate = 0
+  let found = false
+  for (const k of keys) {
+    const s = world.transcripts.get(k)
+    if (!s) continue
+    found = true
+    if (!newest || (s.lastOutputAt ?? -Infinity) >= (newest.lastOutputAt ?? -Infinity)) newest = s
+    for (const [family, m] of Object.entries(s.usage)) usage = addUsage(usage, family, m)
+    rate += rateKPerMin(s, now)
+  }
+  let cacheRead = 0
+  let prompt = 0
+  for (const m of Object.values(usage)) {
+    cacheRead += m.cacheRead
+    prompt += m.input + m.cacheRead + m.cacheCreation
+  }
+  return { found, newest, usage, cacheRead, cacheHitPct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : null, rate }
+}
+
+// A cleared transcript's Claude id can keep an old state; the newest one is the session's.
+function newestState(world: World, claudeIds: string[]): OrcaState | null {
+  let best: OrcaState | null = null
+  for (const id of claudeIds) {
+    const s = world.orcaStates.get(id)
+    if (s && (!best || s.since >= best.since)) best = s
+  }
+  return best
+}
+
+function lastActivity(world: World, run: RunRow): number | null {
+  const orcaIds = new Set<string>()
+  if (run.coordinatorOrcaSessionId) orcaIds.add(run.coordinatorOrcaSessionId)
+  for (const d of world.dispatches) if (d.runId === run.id && d.assigneeOrcaSessionId) orcaIds.add(d.assigneeOrcaSessionId)
+  let last: number | null = null
+  const see = (key: string) => {
+    const at = world.transcripts.get(key)?.lastOutputAt ?? null
+    if (at !== null && (last === null || at > last)) last = at
+  }
+  for (const id of orcaIds) {
+    for (const cid of world.sessions.get(id)?.claudeSessionIds ?? []) {
+      see(cid)
+      for (const m of world.subagents.get(cid) ?? []) see('sub:' + m.agentId)
+    }
+  }
+  return last
+}
