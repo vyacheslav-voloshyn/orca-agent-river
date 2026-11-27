@@ -64,7 +64,8 @@
             "Ship it",
             "Hold",
             "Drop XLSX"
-          ]
+          ],
+          "resolvable": true
         },
         "endedAt": null,
         "queuedMs": 20000,

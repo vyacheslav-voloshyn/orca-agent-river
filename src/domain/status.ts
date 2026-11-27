@@ -7,6 +7,7 @@ export type StatusInput = {
   subagentFinished: boolean | null; subagentErrored: boolean
   orca: OrcaState | null                // mainAgent state for the session
   approval: ApprovalRow | null; gate: GateRow | null; openQuestion: boolean
+  gateResolvable: boolean               // the run has a coordinator handle to resolve its gates with
   ask: string | null                    // open AskUserQuestion text from the transcript
   liveChildWorkers: string[]            // worker: its live child workers; coordinator: every live worker in the run
   runDone: boolean                      // coordinator: every task terminal and no active dispatch
@@ -58,11 +59,15 @@ function needsYou(i: StatusInput): Ask | null {
     return { kind: 'permission', text, approvalId: a?.approvalId ?? null }
   }
   if (i.orca?.state === 'waiting') return { kind: 'question', text: i.ask ?? i.step ?? 'Asks a question' }
-  if (i.gate?.status === 'pending') return { kind: 'gate', gateId: i.gate.id, text: i.gate.question, options: i.gate.options }
+  if (i.gate?.status === 'pending') return gateAsk(i.gate, i.gateResolvable)
   if (i.kind === 'coordinator' && i.orca?.state === 'done' && i.liveChildWorkers.length === 0 && i.runHasOpenTasks) {
     return { kind: 'idle', text: i.step ?? 'Waiting for your reply' }
   }
   return null
+}
+
+export function gateAsk(gate: GateRow, resolvable: boolean): Ask {
+  return { kind: 'gate', gateId: gate.id, text: gate.question, options: gate.options, resolvable }
 }
 
 function blocked(step: string): StatusResult {

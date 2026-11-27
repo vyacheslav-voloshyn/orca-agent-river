@@ -57,7 +57,7 @@ export type World = {
 export type Ask =
   | { kind: 'permission'; text: string; approvalId: string | null }
   | { kind: 'question'; text: string }
-  | { kind: 'gate'; gateId: string; text: string; options: string[] }
+  | { kind: 'gate'; gateId: string; text: string; options: string[]; resolvable: boolean } // resolvable: the run has a coordinator handle for gate-resolve --from; else Open chat
   | { kind: 'idle'; text: string }
 export type AgentView = {
   id: string                       // `c:<runId>` | `d:<rootDispatchId>` | `s:<agentId>`

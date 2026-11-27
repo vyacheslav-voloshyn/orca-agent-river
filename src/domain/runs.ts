@@ -1,7 +1,7 @@
 import type {
   AgentView, DispatchRow, OrcaState, RunRow, RunSummary, RunView, Snapshot, SnapshotError, StatusKey, TranscriptSummary, Usage, World
 } from './types.ts'
-import { deriveStatus } from './status.ts'
+import { deriveStatus, gateAsk } from './status.ts'
 import type { StatusInput, StatusResult } from './status.ts'
 import { buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
@@ -138,6 +138,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
       orca,
       approval: world.approvals.find((a) => dispatchIds.has(a.dispatchId)) ?? null,
       gate: last ? pendingGates.find((g) => g.taskId === last.taskId) ?? null : node.kind === 'coordinator' ? orphanGate : null,
+      gateResolvable: run.coordinatorHandle !== null,
       openQuestion: world.questions.some((q) => dispatchIds.has(q.dispatchId) && q.status === 'pending'),
       ask: t.newest?.ask?.text ?? null,
       liveChildWorkers: liveWorkers,
@@ -207,7 +208,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
 // counts from the run's newest output, since it has none of its own.
 function sessionlessCoordinator(i: StatusInput, agentOutputs: (number | null)[]): StatusResult {
   if (i.runDone) return { status: 'done', step: '', ask: null, quietMin: null }
-  if (i.gate) return { status: 'needs', step: i.gate.question, ask: { kind: 'gate', gateId: i.gate.id, text: i.gate.question, options: i.gate.options }, quietMin: null }
+  if (i.gate) return { status: 'needs', step: i.gate.question, ask: gateAsk(i.gate, i.gateResolvable), quietMin: null }
   const n = i.liveChildWorkers.length
   if (n > 0) return { status: 'blocked', step: n === 1 ? `Waiting for its worker ${i.liveChildWorkers[0]}` : `Waiting for ${n} workers`, ask: null, quietMin: null }
   const outputs = agentOutputs.filter((x): x is number => x !== null)

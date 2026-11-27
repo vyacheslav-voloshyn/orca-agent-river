@@ -204,13 +204,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     watcher.set([...live].map((k) => files.get(k)!.path))
   }
 
-  // A picked run holds until the focused workspace changes. `focusedWorkspaceId` is compared rather
-  // than hooked, because the source reports status and terminal changes through the same callback.
+  // A picked run holds until the user focuses another workspace. `focusedWorkspaceId` is compared
+  // rather than hooked, because the source reports status and terminal changes through the same
+  // callback. It is null until the source has seeded, so null to a value is not a change of focus.
   function snapshot(picked?: string): Snapshot {
     const focused = source.focusedWorkspaceId()
-    if (focused !== lastFocused) {
+    if (focused !== null && focused !== lastFocused) {
+      if (lastFocused !== null) pickedRunId = null
       lastFocused = focused
-      pickedRunId = null
     }
     return buildSnapshot({ ...world(), pickedRunId: picked ?? pickedRunId }, Date.now(), {
       quietMin, cliFound: findCli(cliPath) !== null, sendSupported: SEND_MODE.supported, error: orchError ?? sessionsError
@@ -218,7 +219,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   let lastKey = ''
-  let lastItem = ''
+  let lastItem = ''          // the item Orca last accepted
+  let itemInFlight = false
   let lastPostAt = 0
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -227,12 +229,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const s = snapshot()
     const item = statusBarItem(s)
     const itemKey = JSON.stringify(item)
-    if (itemKey !== lastItem) {
-      lastItem = itemKey
-      orca.host.call('statusBar.update', { id: 'river', ...item }).catch((err: unknown) => {
-        lastItem = ''
-        orca.log(`statusBar.update: ${String(err)}`)
-      })
+    // One update at a time, recorded only once Orca accepts it, so a refused one (for example
+    // before consent has settled after an approval) is sent again on the next tick.
+    if (itemKey !== lastItem && !itemInFlight) {
+      itemInFlight = true
+      orca.host.call('statusBar.update', { id: 'river', ...item }).then(
+        () => { lastItem = itemKey },
+        (err: unknown) => orca.log(`statusBar.update: ${String(err)}`)
+      ).finally(() => { itemInFlight = false })
     }
     const { at: _at, ...rest } = s
     const key = JSON.stringify(rest)

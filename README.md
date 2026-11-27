@@ -61,7 +61,7 @@ All CLI calls pass flags as `--name=value` and add `--json`.
 | Merge | done workers | the same send with `Merge <worker> into the run branch`; the plugin runs no git writes |
 | Review diff | done workers | `file open-changed --worktree=id:<repoId>::<path> --mode=diff --focus`. A folder workspace (`folder:<uuid>`) is not a Git worktree and has no diff |
 | Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=plugin:agent-river`, else `--to=run:<id>` |
-| Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's coordinator handle, else `orca_session_id:<coordinator>`; Orca refuses a sender not bound to the gate's run. A gate that changed since the panel drew it is refused. With no coordinator known, the card offers Open chat |
+| Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's terminal coordinator handle; Orca refuses a sender not bound to the gate's run and a chat coordinator named by its session id. A gate that changed since the panel drew it is refused. A chat-coordinated run, or one with no coordinator known, gets Open chat on the card |
 | Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
 
 Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.

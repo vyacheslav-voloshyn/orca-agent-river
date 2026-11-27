@@ -58,12 +58,12 @@ function workspaceOf(run: RunView, agent: AgentView): string | null {
   return null
 }
 
-// Spike (g): gate-resolve refuses any sender not bound to the gate's run (`plugin:agent-river`
-// gets stable_pane_required, another run's chat gets run_required).
+// gate-resolve and deny take only a terminal coordinator's handle as `--from`. Orca refuses
+// `plugin:agent-river` (stable_pane_required), another run's chat (run_required) and a chat
+// coordinator named by `orca_session_id:` (session_caller_chat_not_declarable), so a
+// chat-coordinated run gets not_supported and the panel offers Open chat.
 function runSender(row: RunRow): string | null {
-  if (row.coordinatorHandle) return row.coordinatorHandle
-  if (row.coordinatorOrcaSessionId) return `orca_session_id:${row.coordinatorOrcaSessionId}`
-  return null
+  return row.coordinatorHandle
 }
 
 // The CLI's parser takes a separate value that starts with `--` for the next flag, so reply text

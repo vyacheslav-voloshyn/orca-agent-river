@@ -312,7 +312,8 @@ function AskCard({ a, snap, now, busy, draft, fallback, onDraft, onOpenChat, onC
   const ask = a.ask
   const openChat = html`<button type="button" class="act act-primary" onClick=${onOpenChat}><${Glyph} icon=${ACTION_ICONS.chat} />Open chat</button>`
   let actions = openChat
-  if (ask?.kind === 'gate' && !fallback) {
+  // A run coordinated from a chat has no handle gate-resolve accepts, so its gate goes to the chat.
+  if (ask?.kind === 'gate' && ask.resolvable && !fallback) {
     actions = ask.options.map((o) => {
       if (!snap.sendSupported) return html`<button type="button" key=${o} class="act act-secondary" title="Copy and open chat" onClick=${() => onCopyOpen('Decision for gate ' + ask.gateId + ': ' + o)}>${o}</button>`
       const off = !snap.cliFound
