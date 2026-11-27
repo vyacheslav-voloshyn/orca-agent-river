@@ -86,7 +86,8 @@ data; when it lands, the reader is the only module to swap.
 Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
 
 - **Run**: id, objective, coordinator (an Agent), created at, elapsed, totals (tokens by model, rate),
-  `waitingCount` (agents in Needs you).
+  `waitingCount` (agents in Needs you). The run summary each live run sends for the dropdown and the
+  status bar also carries `workingCount` (agents in Working).
 - **Agent**: id, kind (`coordinator | worker | subagent`), name, parent id, model, status, current
   step (one line), started at, ended at, queued for (dispatched minus created), own usage, live rate,
   last output at, and for workers: dispatch id, task title, worktree path, Orca session id.
@@ -98,18 +99,24 @@ Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
 | Status | Rule |
 |---|---|
 | Failed | dispatch `failed` or `circuit_broken`; for a subagent, its tool result is an error |
-| Done | dispatch `completed`; subagent meta `finished: true`; a coordinator whose run has every task terminal and no active dispatch |
+| Done | dispatch `completed`; subagent meta `finished: true`; a coordinator whose run has at least one task, every task terminal and no active dispatch (a run with no tasks is never Done) |
 | Needs you | Orca state `blocked` (chat: permission prompt open) or `waiting` (chat: AskUserQuestion open); a pending decision gate on the agent's task; the coordinator is idle (Orca `done`) while none of its workers is live and the run has unfinished tasks |
 | Blocked | an open question thread asked by this worker (`question_threads` not answered or closed); a worker whose own chat is idle while its child workers are live; the coordinator idle while its workers are live (step: "Waiting for 3 workers") |
 | Quiet N min | otherwise working, but nothing appended for N min to the session's transcript **or to any of its live subagents' transcripts** (N = 3, a plugin setting). A session whose own transcript is still while a subagent writes is Working, step "Waiting for subagent <name>" (designer's call; the v3 mockup shows `api-export` Quiet next to a working subagent, which this rule overrides) |
 | Working | otherwise |
 
-**Which runs are live** (designer's call): a run is live while its coordinator session is open in Orca
-and it has a non-terminal task or an active dispatch, or had transcript activity in the last 60 min.
+**Which runs are live** (designer's call): a run is live while its coordinator session is known and
+open in Orca and it has a non-terminal task or an active dispatch, or had transcript activity in the
+last 60 min. A run whose coordinator id is null or stale is live from activity alone.
 The dropdown lists live runs, Needs-you runs first. When the active workspace has no live run, the
 panel shows the live run that most recently needed the user, else the most recently active one; with
 no live run at all it shows an empty state ("No live runs. Start a coordinator and its workers appear
 here."). Plain Claude sessions without an orchestration run are out of scope for v1.
+
+A coordinator without a session to read (a terminal coordinator, or a null or stale id) has no idle
+signal. It shows Done by the rule above; Needs you only for a pending gate no worker node holds;
+Blocked while it has live workers; otherwise Quiet, counted from the newest output in the run, with
+step "No transcript".
 
 Orca's states for chat sessions (source: `structured-agent-session-agent-status.ts:21-33` in
 stablyai/orca at 9625a5b0236): `blocked` = permission prompt open, `waiting` = AskUserQuestion open,
@@ -122,7 +129,9 @@ the top-level state folds live subagents in (`agent-lead-status-fold.ts:24-41`).
   assistant text. For Needs you: the prompt or question itself.
 - **Tree**: coordinator from `runs.coordinator_orca_session_id`; workers from `dispatch_contexts`
   (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, rows whose creator
-  is their own assignee ignored, as the schema comments say); subagents from
+  is their own assignee ignored, as the schema comments say: such a row only maps its id to the node
+  holding that session); a pending gate on a task no worker node holds is shown on the coordinator;
+  subagents from
   `<transcript>/subagents/agent-*.meta.json`, nested by `toolUseId` and `spawnDepth`.
 
 ## Joining Orca sessions to Claude transcripts
@@ -168,11 +177,14 @@ panel/index.html, panel/app.js, panel/river.js (pure geometry), panel/vendor/pre
   line per other live run) at most once per second, and only when it changed. Well under the 256 KiB
   and 200 posts per 10 s limits.
 - The panel ticks clocks and the river's current locally every second; it never polls the worker.
-- Panel hidden: the worker keeps only the status bar summary current and stops watching transcripts
-  except for the "last output at" check, which uses `stat`.
+- No hidden mode: Orca gives a plugin no signal when its panel is hidden (spike i), so the worker
+  treats the panel as always visible, and each panel load asks for a fresh snapshot.
 
-**Status bar item:** "2 need you · 5 working" (hidden when nothing is live), updated with
-`statusBar.update`; tone `warning` while something needs the user; click opens the panel.
+**Status bar item:** counts over every live run from each run summary's `waitingCount` and
+`workingCount`: "2 need you · 5 working" ("1 needs you" for one), "1 live run" (or "3 live runs") when
+nobody works or waits, "river ?" with tone `danger` when a reader reports an error; hidden when nothing
+is live. Updated with `statusBar.update`; tone `warning` while something needs the user. The click runs
+`orca plugin open <key> --panel river`, with the key learned from `plugin list` (spike j).
 
 ## Quick actions
 
@@ -180,20 +192,21 @@ panel/index.html, panel/app.js, panel/river.js (pure geometry), panel/vendor/pre
 |---|---|
 | Open chat | No host method or CLI command focuses a chat (only `terminal.focus`, which needs a terminal). v1 shows the chat's workspace with `workspace.open`; the chat is a tab there. A precise "focus chat by Orca session id" is a feature request to Orca, filed after v1 |
 | Open worktree | `workspace.open` for the worker's workspace |
-| Read output | `orca orchestration worker-read --dispatch <id>`, shown in the panel; for a subagent, its transcript tail |
+| Read output | `orca orchestration worker-read --dispatch <id>`, shown in the panel; for a subagent, its transcript tail. Rendered as text, at most 64 KiB, within about 18 s; past that a worker's transcript tail is shown |
 | Stop | `orca orchestration worker-stop --dispatch <id>`; confirm in the panel first; workers only |
 | Retry | a message to the run's coordinator (`orca orchestration send --to run:<id>`): "Retry task <title> (dispatch <id>)"; the coordinator owns re-dispatching |
 | Merge | a message to the run's coordinator: "Merge <worker> into the run branch"; the plugin never runs git writes |
-| Review diff | `orca file open-changed --worktree <selector> --mode diff` (desktop only) |
+| Review diff | `orca file open-changed --worktree <selector> --mode diff` (desktop only). A folder workspace (`folder:<uuid>`) is not a Git worktree and has no diff |
 | Reply, coordinator idle | an inline text field; sends `orca orchestration send --to orca_session_id:<coordinator>`; it arrives as orchestration mail and wakes the chat |
-| Reply, permission prompt | "Open chat" (primary) and "Deny…" with a reason (`orca orchestration deny --dispatch <id> --prompt <approvalId> --reason …`). No Allow: `orchestration approve` is hidden and refused unless the user turns on "Let coordinators approve worker permission prompts" |
+| Reply, permission prompt | "Open chat" only in v1. "Deny…" with a reason (`orca orchestration deny --dispatch <id> --prompt <approvalId> --reason …`) is off until a live permission prompt confirms the approval id (spike k). No Allow: `orchestration approve` is hidden and refused unless the user turns on "Let coordinators approve worker permission prompts" |
 | Reply, AskUserQuestion | "Open chat" only; the question is answered in the chat |
-| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option (designer's call: gates are treated as the user's decisions; the author has no gates in the current data, so this was not seen live) |
+| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option and `--from` = the run's coordinator handle, else `orca_session_id:<coordinator>` (spike g); with neither, Open chat. The request names the gate the user saw, and a gate that changed since the panel drew it is refused (designer's call: gates are treated as the user's decisions; the author has no gates in the current data, so this was not seen live) |
 
-The sender of `orchestration send` from the plugin worker is unresolved: the CLI takes `--from`, falls
-back to `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal; whether
-the server accepts an arbitrary `--from` for an ordinary message is untested. The spike settles it. If
-it fails, Retry, Merge and Reply fall back to "Open chat" with the text copied to the clipboard.
+The sender of `orchestration send` from the plugin worker: the CLI takes `--from`, falls back to
+`ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal. Spike e settled
+it: any `--from` label is accepted for a plain message, so Retry, Merge and Reply send with
+`--from plugin:agent-river`. Were sending unsupported, they would fall back to "Open chat" with the
+text copied to the clipboard.
 
 ## Visual design
 
@@ -331,3 +344,49 @@ live; k stays degraded until a live permission prompt confirms it.
 
 File-level layout inside the modules above, the exact JSONL parsing details, the snapshot format, the
 price table values, and copy for errors and toasts.
+
+Decided by the plan (`docs/superpowers/plans/2026-11-27-agent-river-v1.md`, "Choices where the
+design was open"), as v1 builds them:
+
+- The Testing section lists "usage attribution by time window"; the Joining section says no
+  per-dispatch windows are needed. No time windows; the shared-session rule (later dispatch is the
+  node, earlier is Done) is tested instead.
+- "Collapse finished bands past about 12" is the mockup's `Collapse done` toggle, on by default, not
+  an automatic collapse at a count.
+- Needs-you card buttons follow the action table, not the mockup's Reply and Open chat pair:
+  permission prompt and question: Open chat; gate: its options; idle coordinator: inline reply. The
+  plan's Deny on the permission card is off in v1 (spike k).
+- Row word for Quiet is `Quiet 7m` as in the mockup (sidebar width); the coordinator's kind label is
+  `coordinator` as in the design, not the mockup's `session`.
+- Names: worker = task title (`task_title`, else `display_name`), else dispatch id; subagent =
+  `meta.description`, else `meta.agentType`; coordinator = `Coordinator`; run title = objective.
+- "Coordinator open in Orca" = a row in `agent_session_tabs` (spike check h).
+- Deny's approval id is planned to come from open `msg_stop_` approval messages, as Orca's own crew
+  query reads them; unverified, since no such message exists yet (spike check k).
+- Status bar click runs `orca plugin open <key> --panel river` (spike check j); `sidebar.right.toggle`
+  only toggles the sidebar.
+- Live rate = shown tokens of the last 120 s, per minute. Runs older than 48 h with nothing active are
+  not read.
+- CLI discovery and actions (Task 11) come before worker wiring (Task 12), because the worker
+  imports them.
+- Spike checks h to m are additions to the design's list, needed by the choices above.
+- Nested workers, failures and decision gates do not exist in the author's current data; they are
+  covered by fixtures, and only Task 20 checks nesting live.
+
+Decided during the build:
+
+- Liveness: (coordinator session known, open in Orca, and the run has open work) or transcript
+  activity in the last 60 min. A run whose coordinator id is null or stale is live from activity
+  alone.
+- A coordinator without a session shows Done, Blocked (waiting for its workers), or Quiet counted
+  from the run's newest output with step "No transcript"; it shows Needs you only for a gate no
+  worker holds.
+- A pending gate on a task no worker node holds is shown on the coordinator.
+- A run with no tasks is never Done.
+- A self-dispatch row (creator equal to assignee) is never a nesting parent; it only maps its
+  dispatch id to the node holding that session.
+- An action request carries `gateId`; a gate that changed since the panel drew it is refused.
+- Pricing: one row per model family at its newest model's list price, Fable its own family; the cost
+  is null when any family in the usage has no price, and is always labelled `est.`.
+- Read output renders `worker-read` messages and transcript tails as text, at most 64 KiB, within
+  about 18 s (10 s of paging plus the last CLI call's 8 s timeout).

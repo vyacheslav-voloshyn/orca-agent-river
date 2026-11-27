@@ -1,12 +1,91 @@
 # orca-agent-river
 
-An Orca plugin for the right sidebar that shows a coordinator session, its workers and their subagents as a live tree: status, current step, tokens and quick actions per agent.
+An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents: status, current step, tokens and quick actions per agent.
 
-Status: design and planning. No plugin code yet. The v1 design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`.
+Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
 
-- `docs/brief.md`: what we want, why, what we already know, open questions.
-- `docs/design/`: the chosen mockups (`mockups/Flow.dc.html`, header from `mockups/RunsDropdown.dc.html`), earlier rounds, and the design direction.
-- `docs/research/`: research notes.
-- `PRODUCT.md`: product context for design work.
+## What it shows
+
+- **Header:** the run's objective as a dropdown of live runs (runs that need you first), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
+- **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
+- **Timeline tab:** each agent's run time on a shared time axis.
+- **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database reader fails its schema check. Hidden when nothing is live. Clicking it opens the panel.
+
+A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
+
+## Install
+
+On Linux a bare `orca` starts the GNOME screen reader, so run the Orca CLI by its full path, for example `~/.config/orca/linux-orca-cli-shim/orca`.
+
+```sh
+orca plugin install <path or owner/repo>
+```
+
+Development loop, with `<dir>` the absolute path of this folder:
+
+```sh
+orca plugin dev watch <dir>
+```
+
+Loading code from a folder asks for `--approve <fingerprint>`. The plugin key is `local.agent-river` for a development folder; `orca plugin list --json` shows it.
+
+## Settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `quietMinutes` | 3 | A working agent with no transcript output for this many minutes (its own or a live subagent's) shows `Quiet`. |
+| `cliPath` | empty | Absolute path of the Orca CLI. Empty means the known install locations, then `orca-ide` on `PATH`. `/usr/bin/orca` and other screen-reader paths are refused. |
+
+## What it reads
+
+- `~/.config/orca/orchestration.db`: `runs`, `tasks`, `dispatch_contexts`, `decision_gates`, `question_threads`, `messages`. Opened read-only; re-queried only when `PRAGMA data_version` changes. Runs not updated in the last 48 hours and with no open task or active dispatch are not read.
+- `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Opened read-only.
+- Claude Code transcripts under `~/.claude/projects/<encoded worktree path>/`, including `subagents/agent-*.jsonl` and their `.meta.json`. Read incrementally from the last byte offset; only live agents are watched.
+- Orca host: `agent.status.changed` and `workspace.changed` events, seeded at start by `workspace.list` and `agents.list` per workspace.
+
+It never writes to any Orca database and never reads Orca's settings database or any other file under `~/.config/orca`. Each database reader checks the columns it uses at start and reports a missing one in the panel instead of guessing. The CLI is used for actions and for opening the panel, never for reading data.
+
+The worker treats the panel as always visible: Orca gives a plugin no signal when the sidebar hides the panel, and each panel load asks for a fresh snapshot. It checks its sources every 2 s and posts a snapshot at most once a second, only when something changed.
+
+## Quick actions
+
+All CLI calls pass flags as `--name=value` and add `--json`.
+
+| Action | Offered on | Route |
+|---|---|---|
+| Open chat | every agent | host `workspace.open` with the agent's workspace (a subagent uses its parent's); the chat is a tab there |
+| Open worktree | coordinator and workers | host `workspace.open` |
+| Read output | live or failed agents, every subagent | workers: `orchestration worker-read --dispatch=<id>`, paged; subagents and coordinators: the transcript tail. Shown as text, at most 64 KiB, within about 18 s; past that the transcript tail is used |
+| Stop | live workers, after a confirm in the panel | `orchestration worker-stop --dispatch=<id>` |
+| Retry | failed workers | `orchestration send --to=run:<id> --from=plugin:agent-river` with `Retry task <title> (dispatch <id>)`; the coordinator re-dispatches |
+| Merge | done workers | the same send with `Merge <worker> into the run branch`; the plugin runs no git writes |
+| Review diff | done workers | `file open-changed --worktree=id:<repoId>::<path> --mode=diff --focus`. A folder workspace (`folder:<uuid>`) is not a Git worktree and has no diff |
+| Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=plugin:agent-river`, else `--to=run:<id>` |
+| Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's coordinator handle, else `orca_session_id:<coordinator>`; Orca refuses a sender not bound to the gate's run. A gate that changed since the panel drew it is refused. With no coordinator known, the card offers Open chat |
+| Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
+
+Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
+
+## Tests
+
+```sh
+npm test
+```
+
+Runs `node --test` over `src/**/*.test.ts` and `panel/**/*.test.js`. Node 24 runs the TypeScript directly by type stripping; there is no build step and no runtime dependency. `dev/preview.html` renders the panel with a fake `window.orca` and the snapshots in `dev/fixtures/`.
+
+## Repository
+
+- `src/domain/`: pure model (status rules, tree, usage and prices, step text, run assembly), no Node or Orca imports.
+- `src/sources/`: the two database readers, the transcript tail and watcher, Orca host events.
+- `src/worker.ts`, `src/actions.ts`, `src/cli.ts`: wiring, quick actions, CLI discovery.
+- `panel/`: html panel (Preact + htm, vendored), river geometry, fonts.
+- `docs/brief.md`: what we want and why. `docs/design/`: the mockups (`mockups/Flow.dc.html`, header from `mockups/RunsDropdown.dc.html`). `docs/research/`: research notes. `PRODUCT.md`: product context for design work.
+
+## Third-party code
+
+- Preact and htm, vendored in `panel/vendor/`: MIT (`panel/vendor/LICENSE-preact`, `panel/vendor/LICENSE-htm`).
+- Geist and Geist Mono, in `panel/fonts/`: SIL Open Font License (`panel/fonts/OFL.txt`).
+- Ideas from `chandraliuswanto/orca-subagent-graph` (MIT): building the tree from `creator_dispatch_id` with follow-ups folded, CLI path discovery, running `.ts` on Node 24 with `node --test`.
 
 License: MIT.

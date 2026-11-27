@@ -4,7 +4,7 @@
 
 ## Platform
 
-web (an Orca ADE plugin panel: TSX components panel plus a Node trusted worker, rendered in Orca's right sidebar, about 320-420 px wide, dark desktop app on Linux/Hyprland)
+web (an Orca ADE plugin panel: an html panel (Preact + htm, inline SVG) plus a Node trusted worker, rendered in Orca's right sidebar, about 320-420 px wide, dark desktop app on Linux/Hyprland)
 
 ## Users and job
 
