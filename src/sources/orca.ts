@@ -14,6 +14,9 @@ type ListRow = { id: string; kind: 'worktree' | 'folder'; projectId?: string | n
 type ListedAgent = { state: State; stateStartedAt: number; sessionId?: string | null }
 
 const STATES: ReadonlySet<string> = new Set(['working', 'blocked', 'waiting', 'done'])
+// Right after `plugin dev reload` the new worker runs before its consent is restored, and every
+// agents.list call fails with "plugin is not enabled with current consent" for a moment.
+const SEED_RETRY_MS = 2000
 
 export type OrcaSource = {
   states: Map<string, OrcaState> // by Claude session id
@@ -21,10 +24,11 @@ export type OrcaSource = {
   dispose(): void
 }
 
-// Live Orca agent states, seeded once from agents.list per workspace and then kept current by
-// agent.status.changed. workspace.list and workspace.changed name a worktree by its list id
-// (`identity:…`); the contract's `<repoId>::<path>` is the raw worktree id, which is
-// `<projectId>::<path>` of the list row, and every status event also carries the pair.
+// Live Orca agent states, seeded from agents.list per workspace (a failed workspace is asked again
+// until it answers once) and then kept current by agent.status.changed. workspace.list and
+// workspace.changed name a worktree by its list id (`identity:…`); the contract's
+// `<repoId>::<path>` is the raw worktree id, which is `<projectId>::<path>` of the list row, and
+// every status event also carries the pair.
 export function startOrcaSource(orca: OrcaWorkerApi, onChange: () => void): OrcaSource {
   const states = new Map<string, OrcaState>()
   const rawIds = new Map<string, string>()
@@ -32,6 +36,9 @@ export function startOrcaSource(orca: OrcaWorkerApi, onChange: () => void): Orca
   let focusedListId: string | null = null
   let listing: Promise<ListRow[]> | null = null
   let disposed = false
+  const seeded = new Set<string>()
+  let seedTimer: ReturnType<typeof setTimeout> | null = null
+  let seedFailures = 0
 
   function set(sessionId: string, next: OrcaState): void {
     const prev = states.get(sessionId)
@@ -64,23 +71,40 @@ export function startOrcaSource(orca: OrcaWorkerApi, onChange: () => void): Orca
     return listing
   }
 
+  // Workspaces are listed again on each attempt, so one removed meanwhile does not keep it failing.
   async function seed(): Promise<void> {
-    const rows = await listWorkspaces()
+    const rows = (await listWorkspaces()).filter((r) => !seeded.has(r.id))
     let failed = 0
+    let error = ''
     await Promise.all(
       rows.map(async (row) => {
         try {
           const { agents } = (await orca.host.call('agents.list', { workspaceId: row.id })) as { agents: ListedAgent[] }
+          seeded.add(row.id)
           for (const a of agents) {
             if (disposed || !a.sessionId || fromEvents.has(a.sessionId) || !STATES.has(a.state)) continue
             set(a.sessionId, { state: a.state, since: a.stateStartedAt })
           }
-        } catch {
+        } catch (err) {
           failed++
+          error = String(err)
         }
       })
     )
-    if (failed > 0) orca.log(`agents.list failed for ${failed} of ${rows.length} workspaces`)
+    if (failed > 0) throw new Error(`agents.list failed for ${failed} of ${rows.length} workspaces: ${error}`)
+  }
+
+  function seedUntilDone(): void {
+    seedTimer = null
+    seed().then(
+      () => {
+        if (seedFailures > 0) orca.log(`agent seed done after ${seedFailures} failed attempts`)
+      },
+      (err: unknown) => {
+        if (seedFailures++ === 0) orca.log(`agent seed failed, retrying every ${SEED_RETRY_MS / 1000} s: ${String(err)}`)
+        if (!disposed) seedTimer = setTimeout(seedUntilDone, SEED_RETRY_MS)
+      }
+    )
   }
 
   const onStatus = (e: StatusEvent) => {
@@ -110,13 +134,14 @@ export function startOrcaSource(orca: OrcaWorkerApi, onChange: () => void): Orca
   }
 
   const subs = [orca.events.on('agent.status.changed', onStatus), orca.events.on('workspace.changed', onFocus)]
-  seed().catch((err: unknown) => orca.log(`agent seed failed: ${String(err)}`))
+  seedUntilDone()
 
   return {
     states,
     focusedWorkspaceId: () => resolve(focusedListId),
     dispose() {
       disposed = true
+      if (seedTimer) clearTimeout(seedTimer)
       for (const s of subs) s.dispose()
     },
   }
