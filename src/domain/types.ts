@@ -73,7 +73,7 @@ export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]
-  agents: AgentView[]              // depth-first pre-order, siblings by startedAt
+  agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
 }
 export type RunSummary = { id: string; objective: string; waitingCount: number; tokens: number }
 export type SnapshotError =
