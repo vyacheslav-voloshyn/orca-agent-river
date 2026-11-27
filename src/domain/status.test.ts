@@ -13,7 +13,7 @@ function input(over: Partial<StatusInput> = {}): StatusInput {
     superseded: false,
     subagentFinished: null, subagentErrored: false,
     orca: { state: 'working', since: NOW - 10 * MIN },
-    approval: null, gate: null, openQuestion: false,
+    approval: null, gate: null, gateResolvable: false, openQuestion: false,
     ask: null,
     liveChildWorkers: [],
     runDone: false,
@@ -78,7 +78,8 @@ test('pending gate is Needs you with its options while Orca says working', () =>
   const gate = { id: 'g1', runId: 'r1', taskId: 't1', question: 'Merge now?', options: ['yes', 'no'], status: 'pending' as const }
   const r = deriveStatus(input({ gate }))
   assert.equal(r.status, 'needs')
-  assert.deepEqual(r.ask, { kind: 'gate', gateId: 'g1', text: 'Merge now?', options: ['yes', 'no'] })
+  assert.deepEqual(r.ask, { kind: 'gate', gateId: 'g1', text: 'Merge now?', options: ['yes', 'no'], resolvable: false })
+  assert.deepEqual(deriveStatus(input({ gate, gateResolvable: true })).ask, { kind: 'gate', gateId: 'g1', text: 'Merge now?', options: ['yes', 'no'], resolvable: true })
 })
 
 test('idle coordinator with no live worker and open tasks is Needs you (idle ask)', () => {

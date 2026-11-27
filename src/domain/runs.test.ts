@@ -157,12 +157,19 @@ test('a pending gate on a task no worker holds is carried by the coordinator', (
     { id: 'g2', runId: 'r1', taskId: 't-A', question: 'Keep the old endpoint?', options: ['yes', 'no'], status: 'pending' }
   ]
   const agents = buildSnapshot(w, NOW, OPTS).run!.agents
-  assert.deepEqual(agent(agents, 'c:r1').ask, { kind: 'gate', gateId: 'g1', text: 'CSV or XLSX?', options: ['CSV', 'XLSX'] })
+  assert.deepEqual(agent(agents, 'c:r1').ask, { kind: 'gate', gateId: 'g1', text: 'CSV or XLSX?', options: ['CSV', 'XLSX'], resolvable: false })
   assert.equal(agent(agents, 'c:r1').status, 'needs')
   assert.equal((agent(agents, 'd:A').ask as { gateId: string }).gateId, 'g2')
 
   w.runs = [runRow('r1', null)]
   assert.equal(buildSnapshot(w, NOW, OPTS).run!.agents[0].status, 'needs')
+  assert.equal((buildSnapshot(w, NOW, OPTS).run!.agents[0].ask as { resolvable: boolean }).resolvable, false)
+
+  // Only a terminal coordinator's handle can resolve a gate (gate-resolve --from).
+  w.runs = [runRow('r1', null, { coordinatorHandle: 'term_1' })]
+  const terminal = buildSnapshot(w, NOW, OPTS).run!.agents
+  assert.equal((agent(terminal, 'c:r1').ask as { resolvable: boolean }).resolvable, true)
+  assert.equal((agent(terminal, 'd:A').ask as { resolvable: boolean }).resolvable, true)
 })
 
 // Three live runs with open coordinators: r1 on workspace ws1, r2 on ws2 waiting since NOW-5m,
