@@ -10,6 +10,7 @@ test('modelFamily maps model ids to families', () => {
   assert.equal(modelFamily('claude-opus-4-5-20251101'), 'Opus')
   assert.equal(modelFamily('claude-sonnet-4-5'), 'Sonnet')
   assert.equal(modelFamily('claude-haiku-4-5'), 'Haiku')
+  assert.equal(modelFamily('claude-fable-5-2'), 'Fable')
   assert.equal(modelFamily('<synthetic>'), null)
   assert.equal(modelFamily('gpt-x'), 'gpt-x')
 })

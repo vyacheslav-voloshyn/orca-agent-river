@@ -6,6 +6,7 @@ export function modelFamily(model: string): string | null {
   if (id.includes('opus')) return 'Opus'
   if (id.includes('sonnet')) return 'Sonnet'
   if (id.includes('haiku')) return 'Haiku'
+  if (id.includes('fable')) return 'Fable'
   return model
 }
 
@@ -34,14 +35,15 @@ export function addUsage(u: Usage, family: string, m: ModelUsage): Usage {
 
 // USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-27.
 // One row per family, so each family takes its newest model's price (Opus 5.5, Sonnet 5.5,
-// Haiku 5.5 up to 100k prompt tokens); older versions in the same family cost up to 10x more.
+// Haiku 5.5 up to 100k prompt tokens, Fable 5.2); older versions in the same family cost up to 10x more.
+// The cache read ratio differs by model on that page: 0.05x input for Opus and Sonnet 5.5, 0.1x for
+// Haiku 5.5, 0.025x for Fable 5.2.
 // cacheCreation uses the 1h cache write price, since Claude Code writes 1h cache entries.
-// Fable has no family name here, so its row is keyed by the raw model id.
 export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheCreation: number }> = {
   Opus: { input: 4, output: 20, cacheRead: 0.2, cacheCreation: 8 },
   Sonnet: { input: 2, output: 10, cacheRead: 0.1, cacheCreation: 4 },
   Haiku: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0.2 },
-  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheCreation: 16 },
+  Fable: { input: 8, output: 40, cacheRead: 0.2, cacheCreation: 16 },
 }
 
 // A partial sum would understate the cost, so one unpriced family makes the whole estimate null.
