@@ -214,8 +214,8 @@ motion, collapse finished bands past about 12).
 
 ## Testing
 
-Tests where they earn their place: the status rules, the tree builder, follow-up folding, usage
-attribution by time window, the incremental JSONL reader (partial lines, truncation, rotation), the
+Tests where they earn their place: the status rules, the tree builder, follow-up folding, the quiet
+rule with subagent activity, the incremental JSONL reader (partial lines, truncation, rotation), the
 step-text formatter and the river geometry. Fixtures: small hand-written JSONL files and a SQLite file
 built inside the test with only the columns we read. Run with `node --test`. No tests for wiring.
 Visual check of the panel with `orca plugin shot`.
