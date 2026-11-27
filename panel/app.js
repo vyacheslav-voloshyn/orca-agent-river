@@ -33,6 +33,7 @@ function saveTab(id) {
 // A pushed snapshot can arrive before the requested one answers; keep the newer.
 const newer = (prev, next) => (!prev || next.at >= prev.at ? next : prev)
 const errorText = (e) => (e && e.message) || String(e)
+const NOT_SUPPORTED = 'Not available from the panel yet. Use Open chat.'
 
 function Icon({ paths, size }) {
   return html`<svg width=${size} height=${size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -109,11 +110,14 @@ function RunHeader({ snap, now, onPick }) {
   </div>`
 }
 
+// `missing` entries are `table.column`.
 function ErrorBanner({ error }) {
   if (error.kind === 'schema') {
+    const tables = [...new Set(error.missing.map((m) => m.split('.')[0]))]
     return html`<div class="banner" role="alert">
-      Orca ${error.orcaVersion || '(version unknown)'} changed ${error.db}; tree unavailable.
-      ${error.missing.length > 0 && html`<ul>${error.missing.map((m) => html`<li key=${m} class="num">${m}</li>`)}</ul>`}
+      ${error.orcaVersion ? 'Orca ' + error.orcaVersion : 'This Orca version'} changed ${tables.join(', ') || error.db}; tree unavailable.
+      <div class="bannernote">Missing in ${error.db}:</div>
+      <ul>${error.missing.map((m) => html`<li key=${m} class="num">${m}</li>`)}</ul>
     </div>`
   }
   return html`<div class="banner" role="alert">Cannot read ${error.db}: ${error.message}</div>`
@@ -172,7 +176,7 @@ export function App() {
     } catch (e) {
       res = { ok: false, error: errorText(e) }
     }
-    showToast(res.ok ? res.message : res.error, !res.ok)
+    showToast(res.ok ? res.message : res.error === 'not_supported' ? NOT_SUPPORTED : res.error, !res.ok)
     return res
   }, [])
 

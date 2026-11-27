@@ -130,7 +130,8 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 
 .state{padding:24px 16px;color:#9AA6B1;line-height:20px}
 .banner{margin:12px 16px 0;padding:10px 12px;border-radius:8px;border:1px solid rgba(229,83,75,0.4);background:rgba(229,83,75,0.08);color:#F0A39C;font-size:12.5px;line-height:18px;flex:none}
-.banner ul{margin:4px 0 0;padding-left:18px}
+.banner ul{margin:2px 0 0;padding-left:18px}
+.bannernote{margin-top:4px;color:#C98A84}
 
 .toast{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10;padding:8px 12px;border-radius:8px;background:#1B232B;border:1px solid #2E3944;box-shadow:0 10px 28px rgba(0,0,0,0.5);color:#D9E0E6;font-size:12.5px;line-height:18px;animation:rise var(--t-state) var(--ease-out) backwards}
 .toast.bad{border-color:rgba(229,83,75,0.5);color:#F0A39C}

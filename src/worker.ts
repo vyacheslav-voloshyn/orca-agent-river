@@ -21,6 +21,7 @@ const PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
+const REOPEN_MS = 30_000
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
 type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
@@ -28,6 +29,13 @@ type Transcript = { key: string; path: string; tail: JsonlTail; summary: Transcr
 const EMPTY_ROWS: Rows = { runs: [], tasks: [], dispatches: [], gates: [], questions: [], approvals: [] }
 
 let stop: (() => void) | null = null
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+// The readers cannot know the app version; the worker's environment carries it when Orca sets it.
+function withVersion(e: SnapshotError): SnapshotError {
+  return e.kind === 'schema' ? { ...e, orcaVersion: process.env.ORCA_APP_VERSION ?? null } : e
+}
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let orch: OrchestrationReader | null = null
@@ -40,6 +48,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let lastFocused: string | null = null
   let quietMin = 3
   let cliPath = ''
+  let openedAt = -Infinity
 
   // Keyed by Claude session id, or `sub:<agentId>` for a subagent. A finished agent's file is
   // dropped from the watcher but its tail stays, so a follow-up dispatch catches up from the offset.
@@ -80,16 +89,18 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return t
   }
 
-  function openReaders(): boolean {
+  // A database that failed to open, or failed a read, is tried again after REOPEN_MS.
+  function openReaders(now: number): boolean {
+    if ((orch && sessionsDb) || now - openedAt < REOPEN_MS) return false
+    openedAt = now
     let changed = false
     if (!orch) {
       const o = openOrchestration(join(ORCA_DIR, 'orchestration.db'))
       if (o.ok) {
         orch = o.reader
         orchError = null
-        rows = orch.read(Date.now())
         changed = true
-      } else orchError = o.error
+      } else orchError = withVersion(o.error)
     }
     if (!sessionsDb) {
       const s = openSessions(join(ORCA_DIR, 'agent-session-domain.db'))
@@ -97,7 +108,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         sessionsDb = s.reader
         sessionsError = null
         changed = true
-      } else sessionsError = s.error
+      } else sessionsError = withVersion(s.error)
     }
     return changed
   }
@@ -129,16 +140,37 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   function refresh(): void {
     const now = Date.now()
-    let rowsChanged = openReaders()
-    if (orch?.changed()) {
-      rows = orch.read(now)
-      rowsChanged = true
+    let rowsChanged = openReaders(now)
+    if (orch) {
+      try {
+        if (orch.changed() || rowsChanged) {
+          rows = orch.read(now)
+          rowsChanged = true
+        }
+      } catch (err) {
+        orch.close()
+        orch = null
+        orchError = { kind: 'unreadable', db: 'orchestration.db', message: messageOf(err) }
+        rows = EMPTY_ROWS
+        openedAt = now
+        rowsChanged = true
+      }
     }
-    if (sessionsDb && (sessionsDb.changed() || rowsChanged)) {
-      const ids = new Set<string>()
-      for (const r of rows.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
-      for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
-      sessions = sessionsDb.read([...ids])
+    if (sessionsDb) {
+      try {
+        if (sessionsDb.changed() || rowsChanged) {
+          const ids = new Set<string>()
+          for (const r of rows.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
+          for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
+          sessions = sessionsDb.read([...ids])
+        }
+      } catch (err) {
+        sessionsDb.close()
+        sessionsDb = null
+        sessionsError = { kind: 'unreadable', db: 'agent-session-domain.db', message: messageOf(err) }
+        sessions = new Map()
+        openedAt = now
+      }
     }
 
     const active = activeSessions(world(), now)
@@ -278,7 +310,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       if (!r || typeof r.action !== 'string' || typeof r.runId !== 'string' || typeof r.agentId !== 'string') {
         return { ok: false, error: 'Malformed action request.' }
       }
-      return act(r as ActionRequest)
+      return act(r as ActionRequest).catch((err: unknown) => ({ ok: false, error: messageOf(err) }))
     }),
     orca.commands.register('agentRiver.open', async () => {
       const cli = findCli(cliPath)
