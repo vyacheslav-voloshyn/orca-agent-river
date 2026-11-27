@@ -208,6 +208,7 @@ export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise
         }
         case 'resolveGate': {
           if (ask?.kind !== 'gate') return fail('No pending decision for this agent.')
+          if (req.gateId !== ask.gateId) return fail('This decision changed. Pick again.')
           if (!req.option || !ask.options.includes(req.option)) return fail('Pick one of the offered options.')
           const sender = runSender(row)
           if (!sender) return NOT_SUPPORTED

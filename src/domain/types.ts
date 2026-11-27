@@ -89,5 +89,5 @@ export type Snapshot = {
 // 'river.action' (ActionRequest) -> ActionResult.
 // panels.post name: 'river.changed', payload Snapshot.
 export type ActionName = 'openChat' | 'openWorktree' | 'readOutput' | 'stop' | 'retry' | 'merge' | 'reviewDiff' | 'reply' | 'deny' | 'resolveGate'
-export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string }
+export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string; gateId?: string }
 export type ActionResult = { ok: true; message: string; output?: string } | { ok: false; error: string }

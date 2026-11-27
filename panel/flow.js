@@ -291,7 +291,7 @@ export function Flow({ snap, now, act }) {
                 if (res.ok) setDrafts((d) => ({ ...d, [a.id]: '' }))
               }}
               onGate=${async (option) => {
-                const res = await call(a.id + ':gate', { action: 'resolveGate', agentId: a.id, option })
+                const res = await call(a.id + ':gate', { action: 'resolveGate', agentId: a.id, option, gateId: a.ask?.gateId })
                 if (!res.ok && res.error === 'not_supported') setGateFallback((g) => ({ ...g, [a.id]: true }))
               }} />`}
 
