@@ -204,13 +204,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     watcher.set([...live].map((k) => files.get(k)!.path))
   }
 
-  // A picked run holds until the focused workspace changes. `focusedWorkspaceId` is compared rather
-  // than hooked, because the source reports status and terminal changes through the same callback.
+  // A picked run holds until the user focuses another workspace. `focusedWorkspaceId` is compared
+  // rather than hooked, because the source reports status and terminal changes through the same
+  // callback. It is null until the source has seeded, so null to a value is not a change of focus.
   function snapshot(picked?: string): Snapshot {
     const focused = source.focusedWorkspaceId()
-    if (focused !== lastFocused) {
+    if (focused !== null && focused !== lastFocused) {
+      if (lastFocused !== null) pickedRunId = null
       lastFocused = focused
-      pickedRunId = null
     }
     return buildSnapshot({ ...world(), pickedRunId: picked ?? pickedRunId }, Date.now(), {
       quietMin, cliFound: findCli(cliPath) !== null, sendSupported: SEND_MODE.supported, error: orchError ?? sessionsError
