@@ -134,6 +134,16 @@ test('Agent and Task tool calls are recorded as spawned', () => {
   assert.deepEqual(s.spawnedToolUseIds, ['toolu_a', 'toolu_t'])
 })
 
+test('message ids and models named like Object.prototype keys add no usage', () => {
+  const s = replay([
+    assistant({ id: 'constructor', usage: usage(10) }),
+    assistant({ id: 'msg_1', model: '__proto__', usage: usage(10) }),
+    assistant({ id: 'msg_2', model: 'toString', usage: usage(10) }),
+  ])
+  assert.deepEqual(s.usage, {})
+  assert.deepEqual(s.byMessage, {})
+})
+
 test('malformed JSON line parses to null and changes nothing', () => {
   assert.equal(parseLine('{"type":"assistant",'), null)
   assert.equal(parseLine(''), null)

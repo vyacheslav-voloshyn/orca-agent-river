@@ -50,6 +50,12 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null
 }
 
+// `byMessage` and `Usage` are plain objects keyed by transcript text, so a key such as
+// `constructor` or `__proto__` would read Object.prototype instead of a stored entry.
+function mapKey(v: string | null): string | null {
+  return v !== null && !(v in Object.prototype) ? v : null
+}
+
 function count(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
@@ -95,8 +101,8 @@ export function applyEntry(s: TranscriptSummary, e: Entry): TranscriptSummary {
   if (!msg) return next
 
   if (e.type === 'assistant') {
-    const family = typeof msg.model === 'string' ? modelFamily(msg.model) : null
-    const id = str(msg.id)
+    const family = mapKey(typeof msg.model === 'string' ? modelFamily(msg.model) : null)
+    const id = mapKey(str(msg.id))
     // Claude Code writes each content block of one API message as its own line and repeats the
     // message's usage on each, so usage is kept per message id and the latest line replaces it.
     if (family && id) {
