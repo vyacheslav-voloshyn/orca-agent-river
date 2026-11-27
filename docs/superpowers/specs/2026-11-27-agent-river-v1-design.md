@@ -200,7 +200,7 @@ is live. Updated with `statusBar.update`; tone `warning` while something needs t
 | Reply, coordinator idle | an inline text field; sends `orca orchestration send --to orca_session_id:<coordinator>`; it arrives as orchestration mail and wakes the chat |
 | Reply, permission prompt | "Open chat" only in v1. "Deny…" with a reason (`orca orchestration deny --dispatch <id> --prompt <approvalId> --reason …`) is off until a live permission prompt confirms the approval id (spike k). No Allow: `orchestration approve` is hidden and refused unless the user turns on "Let coordinators approve worker permission prompts" |
 | Reply, AskUserQuestion | "Open chat" only; the question is answered in the chat |
-| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option and `--from` = the run's coordinator handle (spike g); a chat coordinator has none, and Orca refuses one named by `orca_session_id:`, so then Open chat. The request names the gate the user saw, and a gate that changed since the panel drew it is refused (designer's call: gates are treated as the user's decisions; seen live only in Task 20, on a chat-coordinated run) |
+| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option and `--from` = the run's coordinator handle (spike g); a chat coordinator has none, and Orca refuses one named by `orca_session_id:`, so then Open chat. The request names the gate the user saw, and a gate that changed since the panel drew it is refused (designer's call: gates are treated as the user's decisions; seen live in Task 20: refused on a chat-coordinated run, resolved on a terminal-coordinated one) |
 
 The sender of `orchestration send` from the plugin worker: the CLI takes `--from`, falls back to
 `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal. Spike e settled
@@ -272,8 +272,8 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   `{ workspaceId: "<repoId>::<path>", workspaceListId: "identity:wt2:local:<uuid>", paneKey:
   "structured-agent-session-<orcaSessionId>:<tabId>", state, receivedAt, mainAgent: { state,
   outcome?, stateStartedAt }, sessionId, worktreeId }`. `sessionId` is Claude's session id (the
-  transcript file name), `paneKey` carries Orca's session id; `worktreeId` is undocumented. Only
-  `working` and `done` were seen live (see k). Decision: Task 10 listens; no `agents.list` polling.
+  transcript file name), `paneKey` carries Orca's session id; `worktreeId` is undocumented. The spike saw
+  only `working` and `done` (see k); Task 20 saw `waiting` for a worker with an open AskUserQuestion. Decision: Task 10 listens; no `agents.list` polling.
 - **d. CLI from the worker: pass.** Worker is Node `v24.22.1`, `execPath` `/opt/stably-orca/orca-ide`
   with `ELECTRON_RUN_AS_NODE`; its environment holds only `DBUS_SESSION_BUS_ADDRESS`,
   `ELECTRON_RUN_AS_NODE`, `GIT_TERMINAL_PROMPT`, `HOME`, `LANG`, `PATH`, `XDG_RUNTIME_DIR` (no
@@ -303,7 +303,8 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   `--from orca_session_id:<coordinator>` is refused with `session_caller_chat_not_declarable` (a
   chat is identified only by the session id its own environment sends). Decision: Resolve passes
   `--from` = the run's `coordinator_handle`; without one (a chat coordinator, or none), Resolve
-  degrades to Open chat. Gate `gate_f598245e48db` is left pending.
+  degrades to Open chat. Task 20 resolved a gate from the panel's worker on a run coordinated by
+  an Orca terminal (`Resolved: Skip`, the gate row `resolved` with that resolution). Gate `gate_f598245e48db` is left pending.
 - **h. "Coordinator open in Orca" signal: partial.** `agent_session_tabs` (`tab_id`, `session_id`,
   `position`) holds one row per open chat tab, `session_id` = Orca session id. When the first probe
   worker finished and Orca closed its chat, its row disappeared within one 2 s poll; a new chat
@@ -331,8 +332,10 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   holds no `msg_stop_%` message at all, so the payload shape is unverified. By g, `deny` will need
   `--from` = the run's coordinator handle. Decision: Deny degrades to Open chat (branch point) until
   a live prompt confirms `approval.approvalId`, `approval.state`, `approval.worker.dispatchId` and
-  the `deny` call. In Task 20 a bypass-mode worker also wrote into `.claude/` with the Write tool without
-  a prompt.
+  the `deny` call. In Task 20 bypass-mode workers got no prompt from a Write into `.claude/`, from a
+  project `ask` rule on `Bash(date)`, or from a PreToolUse hook answering `permissionDecision:
+  "ask"` (the hook ran; the transcript records `permissionMode: bypassPermissions`). The
+  database still holds no `msg_stop_` message.
 - **l. `agents.list` covers chats: pass.** `workspace.list` (37 rows, ids `identity:wt2:local:<uuid>`),
   then `agents.list({ workspaceId })` per row returns chats as `{ terminalId: null, title: null,
   agent: "claude", state, stateStartedAt, sessionId, task: { title } | null }`. `sessionId` is
