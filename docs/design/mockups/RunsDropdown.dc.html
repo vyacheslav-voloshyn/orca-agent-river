@@ -21,7 +21,8 @@ button{cursor:pointer;font:inherit;color:inherit}
 button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 ::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
 .num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
-.scroll{scrollbar-width:thin;scrollbar-color:#2A333D transparent}
+/* Chromium ignores ::-webkit-scrollbar once scrollbar-width is set, so the standard properties are for Firefox only; the Flow tree's right inset assumes this 8px gutter. */
+@supports not selector(::-webkit-scrollbar){.scroll{scrollbar-width:thin;scrollbar-color:#2A333D transparent}}
 .scroll::-webkit-scrollbar{width:8px}
 .scroll::-webkit-scrollbar-thumb{background:#2A333D;border-radius:4px;border:2px solid #0F1216}
 
@@ -48,13 +49,15 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 .ico{display:block;animation:pop var(--t-state) var(--ease-out) backwards}
 /* Orca's working ring (AgentWorkingSpinner): one turn per second in 12 steps. */
 .spin{display:block;box-sizing:border-box;width:8px;height:8px;margin:2px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:pop var(--t-state) var(--ease-out) backwards,spin 1s steps(12,end) infinite}
-.head{display:flex;align-items:center;gap:8px;width:100%;height:22px;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;text-align:left}
+.head{display:flex;align-items:center;gap:8px;width:100%;height:24px;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;text-align:left}
+/* The head sits 2px inside the row box; a zero offset lands the ring on the box edge. */
+.head:focus-visible{outline-offset:0}
 .word{transition:color var(--t-state) ease,opacity var(--t-fast) ease}
 .trail:not(.word){transition:opacity var(--t-fast) ease}
 .more{animation:fade var(--t-state) var(--ease-out) backwards}
 
 /* Quick actions: hidden until the row is hovered or holds keyboard focus; always shown on the focused branch's row. */
-.acts{position:absolute;top:4px;right:10px;display:flex;gap:2px;opacity:0;pointer-events:none;transition:opacity var(--t-fast) ease}
+.acts{position:absolute;top:4px;right:2px;height:24px;display:flex;align-items:center;gap:2px;opacity:0;pointer-events:none;transition:opacity var(--t-fast) ease}
 .row:hover .acts,.row:focus-within .acts,.row.pinned .acts{opacity:1;pointer-events:auto}
 .row:hover .trail,.row:focus-within .trail{opacity:0}
 .row.pinned .trail{opacity:1}
@@ -101,14 +104,14 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 </helmet>
 <div style="width: 380px; height: 900px; box-sizing: border-box; background: #0F1216; color: #D9E0E6; font-family: Geist, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
 
-  <div style="padding: 10px 12px 0; display: flex; gap: 2px; border-bottom: 1px solid #1E252D; flex: none" role="tablist" aria-label="Agents views">
+  <div style="padding: 8px 16px 0; display: flex; gap: 16px; border-bottom: 1px solid #1E252D; flex: none" role="tablist" aria-label="Agents views">
     <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
       <button type="button" class="tab" role="tab" id="{{ t.id }}" aria-controls="{{ t.panel }}" aria-selected="{{ t.selected }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
     </sc-for>
   </div>
 
   <sc-if value="{{ view.run }}" hint-placeholder-val="{{ true }}">
-    <div style="padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 8px; flex: none">
+    <div style="padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 8px; flex: none">
       <sc-if value="{{ sw.dropdown }}" hint-placeholder-val="{{ true }}">
         <div style="position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px">
           <button type="button" class="tool" aria-haspopup="listbox" aria-expanded="{{ menuExpanded }}" onClick="{{ toggleMenu }}" style="display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 30px; margin: 0 0 0 -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #EEF2F5; font-size: 17px; font-weight: 600; letter-spacing: -0.01em">
@@ -116,7 +119,7 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
           </button>
           <span class="num" style="flex: none; font-size: 12px; color: #7D8A96">{{ runClock }}</span>
           <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
-            <div role="listbox" aria-label="Live runs" style="position: absolute; top: 34px; left: -8px; right: -4px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: #151A20; border: 1px solid #2E3944; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,0.5)">
+            <div role="listbox" aria-label="Live runs" style="position: absolute; top: 34px; left: -8px; right: -8px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: #151A20; border: 1px solid #2E3944; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,0.5)">
               <sc-for list="{{ runs }}" as="u" hint-placeholder-count="3">
                 <button type="button" role="option" aria-selected="{{ u.selected }}" onClick="{{ closeMenu }}" style="{{ u.style }}">
                   <span style="{{ u.dot }}" aria-hidden="true"></span>
@@ -136,7 +139,7 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
       </sc-if>
 
       <sc-if value="{{ sw.chips }}" hint-placeholder-val="{{ false }}">
-        <div style="display: flex; flex-wrap: wrap; gap: 6px" role="group" aria-label="Live runs">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px" role="group" aria-label="Live runs">
           <sc-for list="{{ runs }}" as="u" hint-placeholder-count="3">
             <button type="button" class="chip" aria-pressed="{{ u.selected }}" style="{{ u.chipStyle }}">
               <span style="{{ u.dot }}" aria-hidden="true"></span>{{ u.short }}<sc-if value="{{ u.waits }}" hint-placeholder-val="{{ false }}"><span class="num" style="color: #F2C14E">{{ u.waitCount }}</span></sc-if>
@@ -155,14 +158,16 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
           <span class="num" style="font-size: 12px; color: #F2C14E">2 need you</span>
         </div>
       </sc-if>
-      <div style="display: flex; align-items: baseline; gap: 10px">
-        <span class="num" style="font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: #EEF2F5">{{ headTotal }}</span>
-        <span style="font-size: 12px; color: #7D8A96">tokens</span>
-        <span class="num" style="margin-left: auto; font-size: 12px; color: #63B6CC">{{ rate }}/min</span>
-        <span class="num" style="font-size: 12px; color: #7D8A96">≈ {{ headCost }}</span>
-      </div>
-      <div class="num" style="display: flex; gap: 12px; font-size: 11px; color: #7D8A96; white-space: nowrap">
-        <sc-for list="{{ models }}" as="m" hint-placeholder-count="3"><span><span style="color: #A9B4BE">{{ m.name }}</span> {{ m.tok }}</span></sc-for>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <span class="num" style="font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; color: #EEF2F5">{{ headTotal }}</span>
+          <span style="font-size: 12px; color: #7D8A96">tokens</span>
+          <span class="num" style="margin-left: auto; font-size: 12px; color: #63B6CC">{{ rate }}/min</span>
+          <span class="num" style="font-size: 12px; color: #7D8A96">≈ {{ headCost }}</span>
+        </div>
+        <div class="num" style="display: flex; gap: 12px; font-size: 11px; line-height: 16px; color: #7D8A96; white-space: nowrap">
+          <sc-for list="{{ models }}" as="m" hint-placeholder-count="3"><span><span style="color: #A9B4BE">{{ m.name }}</span> {{ m.tok }}</span></sc-for>
+        </div>
       </div>
       <sc-if value="{{ sw.stacked }}" hint-placeholder-val="{{ false }}">
         <div style="display: flex; align-items: center; gap: 8px; height: 30px; margin: 4px -16px -8px; padding: 0 16px; background: #151A20; border-top: 1px solid #1E252D; font-size: 13px">
@@ -177,7 +182,7 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
   <sc-if value="{{ view.flow }}" hint-placeholder-val="{{ true }}">
   <div class="{{ flowCls }}" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
     <div style="padding: 0 16px 8px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #1A2028; flex: none">
-      <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px" role="group" aria-label="Filter by status">
+      <div style="display: flex; flex-wrap: wrap; gap: 8px" role="group" aria-label="Filter by status">
         <sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
           <button type="button" class="chip" aria-pressed="{{ c.pressed }}" onClick="{{ c.pick }}" style="{{ c.style }}">
             <span style="{{ c.dot }}" aria-hidden="true"></span>{{ c.label }}<span class="num" style="opacity: 0.75">{{ c.count }}</span>
@@ -196,7 +201,7 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
       </div>
     </div>
 
-    <div class="scroll" style="flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto">
+    <div class="scroll" style="flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable">
     <div style="{{ treeStyle }}" role="list" aria-label="Agents">
       <sc-for list="{{ bands }}" as="b" hint-placeholder-count="8">
         <svg width="380" height="{{ treeH }}" style="position: absolute; inset: 0; pointer-events: none; overflow: visible" aria-hidden="true">
@@ -247,21 +252,21 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
           </div>
 
           <sc-if value="{{ r.plain }}" hint-placeholder-val="{{ true }}">
-            <div class="more" style="display: flex; flex-direction: column; gap: 2px">
+            <div class="more" style="display: flex; flex-direction: column">
               <div style="{{ r.stepStyle }}">{{ r.step }}</div>
-              <div class="num" style="display: flex; gap: 6px; padding: 0 4px 0 24px; font-size: 11px; color: #6F7B86; white-space: nowrap; overflow: hidden">
-                <span>{{ r.kind }}</span><span>·</span><span>{{ r.model }}</span><span>·</span><span style="color: #9AA6B1">{{ r.tokens }}</span><span style="margin-left: auto">{{ r.clock }}</span>
+              <div class="num" style="display: flex; gap: 8px; padding: 0 4px 0 24px; font-size: 11px; line-height: 16px; color: #6F7B86; white-space: nowrap">
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{ r.kind }} · {{ r.model }} · <span style="color: #9AA6B1">{{ r.tokens }}</span></span><span style="flex: none; margin-left: auto">{{ r.clock }}</span>
               </div>
             </div>
           </sc-if>
 
           <sc-if value="{{ r.needs }}" hint-placeholder-val="{{ false }}">
-            <div class="more" style="display: flex; flex-direction: column; padding: 0 4px 4px 24px">
-              <p style="margin: 4px 0 0; font-size: 13px; line-height: 1.45; font-weight: 500; color: #F5EACB; text-wrap: pretty">{{ r.step }}</p>
-              <div class="num" style="display: flex; gap: 6px; margin-top: 6px; font-size: 11px; color: #9A9072; white-space: nowrap">
-                <span>{{ r.kind }}</span><span>·</span><span>{{ r.model }}</span><span>·</span><span>{{ r.tokens }}</span><span style="margin-left: auto; color: #C9A84A">{{ r.clock }}</span>
+            <div class="more" style="display: flex; flex-direction: column; padding: 0 4px 0 24px">
+              <p style="margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: #F5EACB; text-wrap: pretty">{{ r.step }}</p>
+              <div class="num" style="display: flex; gap: 8px; margin-top: 4px; font-size: 11px; line-height: 16px; color: #9A9072; white-space: nowrap">
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{ r.kind }} · {{ r.model }} · {{ r.tokens }}</span><span style="flex: none; margin-left: auto; color: #C9A84A">{{ r.clock }}</span>
               </div>
-              <div style="display: flex; gap: 8px; margin-top: 10px">
+              <div style="display: flex; gap: 8px; margin-top: 12px">
                 <button type="button" class="act act-primary">
                   <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="scale(0.5833)"><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path><path d="m9 17-5-5 5-5"></path></g></svg>Reply
                 </button>
@@ -512,7 +517,7 @@ class Component extends DCLogic {
         label,
         selected: on ? 'true' : 'false',
         pick: () => this.setState({ view: id, played: Object.assign({}, played, { [view]: true }) }),
-        style: 'background: transparent; border: 0; border-bottom: 2px solid ' + (on ? '#63B6CC' : 'transparent') + '; padding: 6px 10px 8px; color: ' + (on ? '#EEF2F5' : '#7D8A96') + '; font-weight: ' + (on ? 600 : 400)
+        style: 'background: transparent; border: 0; border-bottom: 2px solid ' + (on ? '#63B6CC' : 'transparent') + '; padding: 6px 0 8px; color: ' + (on ? '#EEF2F5' : '#7D8A96') + '; font-weight: ' + (on ? 600 : 400)
       };
     });
 
@@ -589,26 +594,41 @@ class Component extends DCLogic {
     const dimmed = (n) => (filter && n.s !== filter) || !inFocus(n);
     const compactOf = (n) => collapse && n.s === 'done' && focus !== n.id && filter !== 'done';
 
-    // Row columns. Every strand stops 2px before its row's box, so the mouth never touches the status icon.
-    const ROWX = { 0: 66, 1: 66, 2: 96 };
-    const boxLeft = (d) => ROWX[d] - 10;
+    // Row columns. INSET is the panel's content inset, shared with the header: text and controls end at EDGE,
+    // and row boxes bleed BLEED px past the icon and past EDGE, clear of the tree's 8px scrollbar gutter.
+    // Every strand stops 2px before its row's box, so the mouth never touches the status icon.
+    const INSET = 16;
+    const EDGE = 380 - INSET;
+    const BLEED = 6;
+    const ROW_R = EDGE + BLEED;
+    const ROWX = { 0: 76, 1: 76, 2: 104 };
+    const boxLeft = (d) => ROWX[d] - BLEED;
     const mouth = (d) => boxLeft(d) - 2;
-    const FULL = { 0: 72, 1: 72, 2: 68 };
+    // Box heights on a 4px grid: 4 padding, 24 head, 16 step, 16 meta, 4 padding. The card holds a one-line
+    // ask (20), meta (4 + 16) and actions (12 + 28) above 8 padding, and gets a double gap around it.
+    const FULL = 64;
     const COMPACT = 32;
-    const ASK = 80;
-    let y = 6;
+    const CARD = 116;
+    const GAP = 4;
+    let y = 8;
     tree.forEach((n, i) => {
+      const card = n.s === 'needs';
+      const air = card ? GAP : 0;
       n.i = i;
-      n.top = y;
-      n.ly = y + 15;
-      y += compactOf(n) ? COMPACT : FULL[n.d] + (n.s === 'needs' ? ASK : 0);
+      n.top = y + air;
+      n.ly = n.top + 16;
+      y = n.top + (compactOf(n) ? COMPACT : card ? CARD : FULL) + GAP + air;
     });
-    const treeH = y + 10;
+    const treeH = y - GAP + 8;
 
-    const K = 0.05;
-    const wOf = (n) => Math.max(2, (n.tok + kids(n).reduce((a, k) => a + k.tok, 0)) * K);
+    // Strand widths encode tokens; the scale shrinks once the bundle would outgrow RIVER px.
+    const RIVER = 40;
+    const SPACE = 1.5;
+    const tokOf = (n) => n.tok + kids(n).reduce((a, k) => a + k.tok, 0);
     const coord = tree[0];
     const workers = tree.filter((n) => n.d === 1);
+    const K = Math.min(0.05, (RIVER - SPACE * (workers.length - 1)) / workers.reduce((a, n) => a + tokOf(n), 0));
+    const wOf = (n) => Math.max(2, tokOf(n) * K);
 
     const f1 = (v) => v.toFixed(1);
     const strandLen = (vx, y0, y1, x2, r) => Math.ceil(Math.abs(y1 - y0) + r * 0.571 + (x2 - vx));
@@ -629,21 +649,21 @@ class Component extends DCLogic {
       });
     };
 
-    // Worker strands hang from the coordinator's lake, widest bundle on the right.
-    let right = 46;
+    // Worker strands hang from the coordinator's lake, which starts at the header's left text edge.
+    const lakeX = INSET;
+    let right = lakeX + workers.reduce((a, n) => a + wOf(n), 0) + SPACE * (workers.length - 1);
     workers.forEach((n, k) => {
       const w = wOf(n);
       addBand(n, [right - w / 2, coord.ly, n.ly, mouth(1), 8], w, 150 + k * 80);
-      right -= w + 1.5;
+      right -= w + SPACE;
     });
-    const lakeX = right + 1.5;
     // Child stems drop from under the parent's status icon, clear of the parent's text column.
     workers.forEach((p) => {
-      let r2 = 75;
+      let r2 = ROWX[1] + 9;
       kids(p).forEach((n, k) => {
         const w = wOf(n);
         addBand(n, [r2 - w / 2, p.ly + 12, n.ly, mouth(2), 7], w, 520 + k * 100);
-        r2 -= w + 1.5;
+        r2 -= w + SPACE;
       });
     });
 
@@ -680,7 +700,6 @@ class Component extends DCLogic {
       const s = S[n.s];
       const word = n.d === 0 ? n.word : n.s === 'quiet' ? 'Quiet ' + Math.floor(n.quietFor / 60) + 'm' : s.word;
       const time = ended(n) ? (n.s === 'done' ? 'took ' : 'ran ') + clock(n.secs) : n.s === 'needs' ? 'waiting ' + clock(n.wait + tick) : clock(n.secs);
-      const x = ROWX[n.d];
       const compact = compactOf(n);
       const focused = focus === n.id;
       const acts = actionsFor(n);
@@ -708,15 +727,15 @@ class Component extends DCLogic {
         focus: () => this.setState({ focus: n.d === 0 || focused ? null : n.id }),
         enter: () => this.setState({ hover: n.id }),
         leave: () => this.setState({ hover: null }),
-        headStyle: focused ? 'padding-right: ' + (acts.length * 24 + 4) + 'px' : '',
+        headStyle: focused ? 'padding-right: ' + acts.length * 24 + 'px' : '',
         iconStyle: 'position: relative; flex: none; width: 12px; height: 12px; color: ' + s.c + '; transition: color var(--t-state) ease',
-        style: 'position: absolute; left: 0; top: 0; transform: translate(' + boxLeft(n.d) + 'px, ' + n.top + 'px); width: ' + (380 - x + 4) + 'px; box-sizing: border-box; padding: 4px 6px ' + (needs ? 10 : 6) + 'px; border-radius: 8px; display: flex; flex-direction: column; gap: 2px; animation-delay: ' + (220 + n.i * 40) + 'ms; opacity: ' + (dimmed(n) ? 0.3 : 1) +
+        style: 'position: absolute; left: 0; top: 0; transform: translate(' + boxLeft(n.d) + 'px, ' + n.top + 'px); width: ' + (ROW_R - boxLeft(n.d)) + 'px; box-sizing: border-box; padding: 4px 2px ' + (needs ? 8 : 4) + 'px; border-radius: 8px; display: flex; flex-direction: column; animation-delay: ' + (220 + n.i * 40) + 'ms; opacity: ' + (dimmed(n) ? 0.3 : 1) +
           // Needs-you card: faint saffron fill and hairline, with a brighter lit top edge as the one accent.
           (needs ? '; background-color: rgba(242,193,78,0.055); box-shadow: inset 0 1px 0 rgba(242,193,78,0.55), inset 0 0 0 1px rgba(242,193,78,0.18)'
             : focused ? '; background-color: rgba(217,224,230,0.035); box-shadow: inset 0 0 0 1px #2A343E' : '; box-shadow: inset 0 0 0 1px transparent'),
         nameStyle: 'min-width: 0; flex: 1; font-size: ' + (n.d === 0 ? 14 : 13.5) + 'px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (ended(n) ? '#9AA6B1' : '#EEF2F5'),
         wordStyle: 'flex: none; font-size: 12px; font-weight: 600; color: ' + (compact ? '#7F9C7B' : s.c),
-        stepStyle: 'padding: 0 4px 0 24px; font-size: 12px; line-height: 1.35; color: ' + textColor(n) + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis'
+        stepStyle: 'padding: 0 4px 0 24px; font-size: 12px; line-height: 16px; color: ' + textColor(n) + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis'
       };
     });
 
@@ -742,7 +761,7 @@ class Component extends DCLogic {
       flowCls: 'view' + (played.flow ? ' played' : ''),
       bands, rows, chips,
       treeH: String(treeH),
-      treeStyle: 'position: relative; width: 380px; height: ' + treeH + 'px',
+      treeStyle: 'position: relative; width: 100%; height: ' + treeH + 'px',
       lake: {
         x: lakeX.toFixed(1),
         y: (coord.ly - 3).toFixed(1),
