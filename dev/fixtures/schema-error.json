@@ -1,0 +1,15 @@
+{
+  "at": 1795795200000,
+  "error": {
+    "kind": "schema",
+    "db": "orchestration.db",
+    "missing": [
+      "dispatch_contexts.creator_dispatch_id"
+    ],
+    "orcaVersion": "1.4.277"
+  },
+  "cliFound": true,
+  "sendSupported": true,
+  "run": null,
+  "runs": []
+}
