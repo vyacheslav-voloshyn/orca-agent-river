@@ -1,0 +1,103 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "h": 860,
+      "title": "A \u00b7 Live tree",
+      "w": 380,
+      "x": 0,
+      "y": 0
+    },
+    "Stats.dc.html": {
+      "h": 860,
+      "title": "C \u00b7 Analytics",
+      "w": 380,
+      "x": 920,
+      "y": 0
+    },
+    "Timeline.dc.html": {
+      "h": 860,
+      "title": "B \u00b7 Timeline",
+      "w": 380,
+      "x": 460,
+      "y": 0
+    },
+    "River.dc.html": {
+      "h": 860,
+      "title": "Token river \u00b7 Flow",
+      "w": 380,
+      "x": 0,
+      "y": 1300,
+      "is_interactive": true
+    },
+    "Strip.dc.html": {
+      "h": 140,
+      "title": "Token river \u00b7 docked strip",
+      "w": 380,
+      "x": 460,
+      "y": 1300,
+      "is_interactive": true
+    },
+    "Ledger.dc.html": {
+      "h": 860,
+      "title": "Token river \u00b7 Ledger",
+      "w": 380,
+      "x": 920,
+      "y": 1300
+    },
+    "Flow.dc.html": {
+      "h": 900,
+      "title": "v3 \u00b7 Flow, status first",
+      "w": 380,
+      "x": 0,
+      "y": 2510,
+      "is_interactive": true
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-27T15:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 1300,
+      "text": "Orca right sidebar: agents panel",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 1300,
+      "text": "v2 \u00b7 Token river",
+      "w": 240,
+      "x": 0,
+      "y": 1040
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 1300,
+      "text": "v3 \u00b7 Token river, UX pass",
+      "w": 240,
+      "x": 0,
+      "y": 2250
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Timeline.dc.html",
+    "Stats.dc.html",
+    "River.dc.html",
+    "Strip.dc.html",
+    "Ledger.dc.html",
+    "Flow.dc.html"
+  ],
+  "pages": [],
+  "title": "Agent Tree Panel"
+}

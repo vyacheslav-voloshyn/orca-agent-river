@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, live tree</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b6d17f}a:hover{color:#d3e8a8}
+</style>
+</helmet>
+<div style="width: 380px; height: 860px; box-sizing: border-box; background: #1d1f1a; color: #dcdccd; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; border-left: 1px solid #33362e">
+
+  <div style="padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #2f322a">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9d8c">Agents</div>
+      <div style="display: flex; gap: 4px">
+        <button type="button" style="background: #2c2f27; color: #dcdccd; border: 1px solid #3a3e34; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Tree</button>
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Timeline</button>
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Stats</button>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <div style="font-size: 15px; font-weight: 600; color: #ecece0">Order export to CSV</div>
+      <div style="font-size: 12px; color: #8e9182">Run started 38 min ago · 9 agents · 6 worktrees</div>
+    </div>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap">
+      <div style="display: flex; align-items: center; gap: 6px; background: #3a2f17; color: #f0c56a; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600">
+        <span style="width: 7px; height: 7px; border-radius: 50%; background: #f0c56a"></span>1 needs you</div>
+      <div style="display: flex; align-items: center; gap: 6px; background: #26301d; color: #b6d17f; border-radius: 999px; padding: 3px 10px; font-size: 12px">5 working</div>
+      <div style="display: flex; align-items: center; gap: 6px; background: #2a2c26; color: #a9ab9b; border-radius: 999px; padding: 3px 10px; font-size: 12px">2 done</div>
+      <div style="display: flex; align-items: center; gap: 6px; background: #3a1f1f; color: #f08a80; border-radius: 999px; padding: 3px 10px; font-size: 12px">1 failed</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: #8e9182">Tokens this run</span><span style="font-family: 'JetBrains Mono', monospace; color: #ecece0">1.07M</span></div>
+      <div style="display: flex; height: 6px; border-radius: 3px; overflow: hidden; gap: 2px">
+        <div style="width: 41%; background: #f0936a"></div>
+        <div style="width: 49%; background: #74b4f0"></div>
+        <div style="width: 10%; background: #93cf86"></div>
+      </div>
+      <div style="display: flex; gap: 12px; font-size: 11px; color: #a9ab9b">
+        <span><span style="color: #f0936a">●</span> Opus 443k</span>
+        <span><span style="color: #74b4f0">●</span> Sonnet 520k</span>
+        <span><span style="color: #93cf86">●</span> Haiku 110k</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 8px 8px 0; display: flex; flex-direction: column; gap: 2px">
+    <sc-for list="{{ nodes }}" as="n" hint-placeholder-count="9">
+      <div style="{{ n.rowStyle }}">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="{{ n.indentStyle }}"></span>
+          <span style="{{ n.dotStyle }}" aria-hidden="true"></span>
+          <span style="font-weight: 600; color: #ecece0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{ n.name }}</span>
+          <span style="{{ n.modelStyle }}">{{ n.model }}</span>
+          <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #a9ab9b; white-space: nowrap">{{ n.tokens }} · {{ n.time }}</span>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <span style="{{ n.indentStyle }}"></span>
+          <span style="width: 8px; flex: none"></span>
+          <span style="{{ n.lineStyle }}">{{ n.line }}</span>
+        </div>
+        <sc-if value="{{ n.asks }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 8px; padding-top: 6px">
+            <span style="{{ n.indentStyle }}"></span>
+            <span style="width: 8px; flex: none"></span>
+            <button type="button" style="background: #f0c56a; color: #241c08; border: 0; border-radius: 6px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600">Reply</button>
+            <button type="button" style="background: transparent; color: #f0c56a; border: 1px solid #5a4a24; border-radius: 6px; padding: 5px 12px; font: inherit; font-size: 12px">Open chat</button>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="padding: 10px 16px; border-top: 1px solid #2f322a; display: flex; justify-content: space-between; font-size: 11px; color: #8e9182">
+    <span>Subagents shown inside their session</span>
+    <a href="#">Show finished</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const model = { opus: '#f0936a', sonnet: '#74b4f0', haiku: '#93cf86' };
+    const status = {
+      working: 'background: #b6d17f; box-shadow: 0 0 0 3px rgba(182,209,127,0.18)',
+      waiting: 'background: #f0c56a; box-shadow: 0 0 0 3px rgba(240,197,106,0.22)',
+      done: 'background: #5d6153',
+      failed: 'background: #f08a80'
+    };
+    const raw = [
+      { d: 0, name: 'Coordinator', m: 'opus', s: 'working', tokens: '402k', time: '38m', line: 'Waiting on 3 workers' },
+      { d: 1, name: 'api-export', m: 'sonnet', s: 'working', tokens: '186k', time: '14m', line: 'pnpm test · 31/40 passed' },
+      { d: 2, name: 'search', m: 'haiku', s: 'done', tokens: '22k', time: '41s', line: 'Found 6 call sites of OrderSerializer' },
+      { d: 2, name: 'reviewer', m: 'opus', s: 'working', tokens: '41k', time: '3m', line: 'Reading src/export/csv.ts' },
+      { d: 1, name: 'ui-export-button', m: 'sonnet', s: 'waiting', tokens: '98k', time: '9m', line: 'Asks: keep CSV only, or add XLSX too?', asks: true },
+      { d: 1, name: 'migrations', m: 'sonnet', s: 'working', tokens: '162k', time: '12m', line: 'Started its own worker for seed data' },
+      { d: 2, name: 'seed-data', m: 'haiku', s: 'working', tokens: '57k', time: '4m', line: 'Worker in worktree seed-data' },
+      { d: 1, name: 'docs', m: 'haiku', s: 'done', tokens: '31k', time: '6m', line: 'Updated docs/export.md' },
+      { d: 1, name: 'e2e', m: 'sonnet', s: 'failed', tokens: '74k', time: '7m', line: 'Playwright: 2 tests timed out' }
+    ];
+    const nodes = raw.map((r) => ({
+      name: r.name,
+      model: r.m,
+      tokens: r.tokens,
+      time: r.time,
+      line: r.line,
+      asks: !!r.asks,
+      rowStyle: 'display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border-radius: 8px; ' +
+        (r.asks ? 'background: #2e2716; outline: 1px solid #5a4a24' : (r.d === 0 ? 'background: #24261f' : '')),
+      indentStyle: 'flex: none; width: ' + (r.d * 16) + 'px; align-self: stretch; ' + (r.d ? 'border-right: 1px solid #3a3e34' : ''),
+      dotStyle: 'flex: none; width: 8px; height: 8px; border-radius: 50%; ' + status[r.s],
+      modelStyle: 'flex: none; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; color: ' + model[r.m] + '; background: #2a2c26',
+      lineStyle: 'font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: ' +
+        (r.s === 'waiting' ? '#f0c56a' : r.s === 'failed' ? '#f08a80' : '#8e9182')
+    }));
+    return { nodes };
+  }
+}
+</script>
+</body>
+</html>

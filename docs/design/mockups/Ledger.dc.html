@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, ledger</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1216}
+button{cursor:pointer}
+button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
+::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stream{animation:reveal 1.6s cubic-bezier(.16,1,.3,1) both}
+.bar{transform-origin:left center;animation:grow 1s cubic-bezier(.16,1,.3,1) both}
+@media (prefers-reduced-motion: reduce){.stream,.bar{animation:none}}
+</style>
+</helmet>
+<div style="width: 380px; height: 860px; box-sizing: border-box; background: #0F1216; color: #D9E0E6; font-family: Geist, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="padding: 10px 12px 0; display: flex; gap: 2px; border-bottom: 1px solid #1E252D" role="tablist" aria-label="Agents views">
+    <button type="button" role="tab" aria-selected="false" style="background: transparent; color: #7D8A96; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px 8px; font: inherit">Flow</button>
+    <button type="button" role="tab" aria-selected="false" style="background: transparent; color: #7D8A96; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px 8px; font: inherit">Timeline</button>
+    <button type="button" role="tab" aria-selected="true" style="background: transparent; color: #EEF2F5; border: 0; border-bottom: 2px solid #63B6CC; padding: 6px 10px 8px; font: inherit; font-weight: 600">Ledger</button>
+  </div>
+
+  <div style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+      <h1 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #EEF2F5">Last 7 days</h1>
+      <div style="display: flex; gap: 2px; background: #151A20; border-radius: 8px; padding: 2px" role="group" aria-label="Period">
+        <button type="button" style="background: transparent; color: #8D99A4; border: 0; border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12px">Run</button>
+        <button type="button" style="background: transparent; color: #8D99A4; border: 0; border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12px">Day</button>
+        <button type="button" aria-pressed="true" style="background: #26303A; color: #EEF2F5; border: 0; border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12px; font-weight: 600">Week</button>
+      </div>
+    </div>
+    <div class="num" style="display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #9AA6B1">
+      <span><span style="color: #EEF2F5; font-size: 15px">9.12M</span> tokens</span>
+      <span><span style="color: #EEF2F5; font-size: 15px">61%</span> cache</span>
+      <span><span style="color: #EEF2F5; font-size: 15px">≈$71</span> est.</span>
+      <span><span style="color: #EEF2F5; font-size: 15px">42</span> tasks</span>
+    </div>
+  </div>
+
+  <div style="position: relative; height: 262px; margin-top: 8px; flex: none">
+    <svg width="380" height="262" class="stream" style="position: absolute; inset: 0" role="img" aria-label="Tokens per day by model, with minutes spent waiting for you below">
+      <path d="{{ layerOpus }}" style="fill: #E39257; fill-opacity: 0.85; stroke: #0F1216; stroke-width: 1"></path>
+      <path d="{{ layerSonnet }}" style="fill: #63B6CC; fill-opacity: 0.85; stroke: #0F1216; stroke-width: 1"></path>
+      <path d="{{ layerHaiku }}" style="fill: #A3CB8F; fill-opacity: 0.85; stroke: #0F1216; stroke-width: 1"></path>
+      <path d="{{ ticks }}" stroke="#2A333D" stroke-width="1" stroke-dasharray="2 3" fill="none"></path>
+      <path d="{{ waitLine }}" stroke="#F2C14E" stroke-width="1.5" fill="none" stroke-linejoin="round"></path>
+      <path d="{{ waitDots }}" fill="#F2C14E"></path>
+    </svg>
+    <sc-for list="{{ notes }}" as="n" hint-placeholder-count="7">
+      <span class="num" style="{{ n.style }}">{{ n.text }}</span>
+    </sc-for>
+    <div style="position: absolute; left: 16px; top: 236px; display: flex; gap: 12px; font-size: 11px; color: #9AA6B1">
+      <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #E39257; margin-right: 5px"></span>Opus</span>
+      <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #63B6CC; margin-right: 5px"></span>Sonnet</span>
+      <span><span style="display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #A3CB8F; margin-right: 5px"></span>Haiku</span>
+      <span style="color: #C9A84A"><span style="display: inline-block; width: 10px; height: 2px; background: #F2C14E; margin-right: 5px; vertical-align: 3px"></span>min waiting for you</span>
+    </div>
+  </div>
+
+  <div style="padding: 18px 16px 0; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #EEF2F5">Where the tokens went</h2>
+    <sc-for list="{{ tasks }}" as="t" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{ t.name }}</span>
+          <span class="num" style="margin-left: auto; font-size: 11px; color: #9AA6B1; white-space: nowrap">{{ t.tokens }} · {{ t.time }}</span>
+        </div>
+        <div class="bar" style="{{ t.barStyle }}">
+          <sc-for list="{{ t.parts }}" as="p" hint-placeholder-count="3">
+            <div style="{{ p.style }}"></div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="margin: 18px 16px 0; padding-top: 12px; border-top: 1px solid #1E252D; display: flex; flex-direction: column; gap: 9px">
+    <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #EEF2F5">Worth a look</h2>
+    <sc-for list="{{ hints }}" as="h" hint-placeholder-count="3">
+      <div style="display: flex; gap: 9px; font-size: 12px; line-height: 1.45; color: #B5C0CA">
+        <span style="{{ h.mark }}" aria-hidden="true"></span>
+        <span>{{ h.text }}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ink = { opus: '#E39257', sonnet: '#63B6CC', haiku: '#A3CB8F' };
+    const days = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+    const opus = [0.6, 0.1, 0.0, 0.9, 1.1, 0.7, 0.8];
+    const sonnet = [0.5, 0.1, 0.05, 0.7, 0.8, 0.9, 0.5];
+    const haiku = [0.2, 0.05, 0.02, 0.3, 0.25, 0.35, 0.2];
+    const wait = [14, 0, 0, 22, 18, 11, 7];
+    const X = (i) => 28 + i * 54;
+    const MID = 92, S = 58;
+    const tot = days.map((_, i) => opus[i] + sonnet[i] + haiku[i]);
+    const edges = [[], [], [], []];
+    days.forEach((_, i) => {
+      let y = MID - tot[i] * S / 2;
+      edges[0].push(y);
+      y += opus[i] * S; edges[1].push(y);
+      y += sonnet[i] * S; edges[2].push(y);
+      y += haiku[i] * S; edges[3].push(y);
+    });
+    const smooth = (ys, rev) => {
+      const idx = ys.map((_, i) => i);
+      if (rev) idx.reverse();
+      let d = '';
+      idx.forEach((i, k) => {
+        if (k === 0) { d += (rev ? ' L' : 'M') + X(i) + ' ' + ys[i].toFixed(1); return; }
+        const p = idx[k - 1];
+        const xm = (X(p) + X(i)) / 2;
+        d += ' C' + xm + ' ' + ys[p].toFixed(1) + ' ' + xm + ' ' + ys[i].toFixed(1) + ' ' + X(i) + ' ' + ys[i].toFixed(1);
+      });
+      return d;
+    };
+    const names = ['opus', 'sonnet', 'haiku'];
+    const layer = (li) => smooth(edges[li], false) + smooth(edges[li + 1], true) + ' Z';
+    const WY = (m) => 222 - m * 1.6;
+    const ticks = days.map((_, i) => 'M' + X(i) + ' ' + edges[3][i].toFixed(1) + ' L' + X(i) + ' ' + (WY(wait[i]) - 3)).join(' ');
+    const waitLine = days.map((_, i) => (i ? 'L' : 'M') + X(i) + ' ' + WY(wait[i])).join(' ');
+    const waitDots = days.map((_, i) => 'M' + (X(i) - 2.5) + ' ' + WY(wait[i]) + ' a2.5 2.5 0 1 0 5 0 a2.5 2.5 0 1 0 -5 0').join(' ');
+    const notes = [];
+    days.forEach((d, i) => {
+      notes.push({ text: tot[i].toFixed(2) + 'M', style: 'position: absolute; top: ' + (edges[0][i] - 17).toFixed(0) + 'px; left: ' + (X(i) - 22) + 'px; width: 44px; text-align: center; font-size: 10px; color: #9AA6B1' });
+      if (wait[i]) notes.push({ text: wait[i] + 'm', style: 'position: absolute; top: ' + (WY(wait[i]) - 17) + 'px; left: ' + (X(i) + 4) + 'px; font-size: 10px; color: #C9A84A' });
+    });
+    days.forEach((d, i) => notes.push({ text: d, style: 'position: absolute; top: 4px; left: ' + (X(i) - 22) + 'px; width: 44px; text-align: center; font-size: 10px; color: #5F6B76' }));
+
+    const raw = [
+      ['Order export to CSV', '38m', { opus: 0.44, sonnet: 0.52, haiku: 0.11 }],
+      ['Flaky e2e on checkout', '1h 05m', { opus: 0.2, sonnet: 0.7, haiku: 0.04 }],
+      ['Planner API pagination', '44m', { opus: 0.3, sonnet: 0.35, haiku: 0.06 }],
+      ['Webhook docs', '21m', { opus: 0, sonnet: 0.13, haiku: 0.2 }],
+      ['Dependency bumps', '17m', { opus: 0, sonnet: 0.04, haiku: 0.25 }]
+    ];
+    const max = 1.07;
+    const tasks = raw.map(([name, time, parts], i) => {
+      const sum = parts.opus + parts.sonnet + parts.haiku;
+      return {
+        name, time,
+        tokens: sum >= 1 ? sum.toFixed(2) + 'M' : Math.round(sum * 1000) + 'k',
+        barStyle: 'display: flex; gap: 2px; height: 8px; width: ' + (sum / max * 100).toFixed(1) + '%; animation-delay: ' + (400 + i * 90) + 'ms',
+        parts: names.filter((m) => parts[m] > 0).map((m) => ({ style: 'border-radius: 2px; background: ' + ink[m] + '; flex: ' + parts[m] + ' 1 0' }))
+      };
+    });
+    const mark = (c) => 'flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 2px; background: ' + c;
+    const hints = [
+      { mark: mark('#E5534B'), text: 'Flaky e2e on checkout ran the same worker 3 times. 410k tokens went to runs that failed.' },
+      { mark: mark('#E39257'), text: 'Opus subagents did 9 read-only searches this week. Haiku does that for about a tenth of the tokens.' },
+      { mark: mark('#F2C14E'), text: 'Monday had 22 minutes of workers waiting for you, most of it before 10:00.' }
+    ];
+    return { layerOpus: layer(0), layerSonnet: layer(1), layerHaiku: layer(2), ticks, waitLine, waitDots, notes, tasks, hints };
+  }
+}
+</script>
+</body>
+</html>

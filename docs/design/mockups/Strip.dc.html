@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, docked strip</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1216}
+button{cursor:pointer}
+button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(242,193,78,0)}50%{box-shadow:0 0 0 4px rgba(242,193,78,0.18)}}
+.current{animation:flow linear infinite}
+.waiting{animation:glow 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.current,.waiting{animation:none}}
+</style>
+</helmet>
+<div style="width: 380px; height: 140px; box-sizing: border-box; background: #0F1216; color: #D9E0E6; font-family: Geist, system-ui, sans-serif; font-size: 13px; display: flex; gap: 12px; padding: 12px; border-top: 1px solid #1E252D">
+  <div style="position: relative; width: 132px; height: 116px; flex: none; border-radius: 10px; background: #12171C">
+    <sc-for list="{{ bands }}" as="b" hint-placeholder-count="5">
+      <svg width="132" height="116" style="position: absolute; inset: 0" aria-hidden="true">
+        <path d="{{ b.d }}" fill="none" style="{{ b.bandStyle }}"></path>
+        <path d="{{ b.d }}" fill="none" class="current" style="{{ b.currentStyle }}"></path>
+      </svg>
+    </sc-for>
+    <svg width="132" height="116" style="position: absolute; inset: 0" aria-hidden="true">
+      <rect x="8" y="{{ trunkTop }}" width="4" height="{{ trunkH }}" rx="2" fill="#E39257"></rect>
+    </svg>
+  </div>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+        <span style="font-weight: 600; color: #EEF2F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Order export to CSV</span>
+        <button type="button" aria-label="Expand agents panel" style="flex: none; width: 24px; height: 24px; display: grid; place-items: center; background: transparent; border: 1px solid #26303A; border-radius: 6px; color: #9AA6B1; padding: 0">
+          <svg width="12" height="12" aria-hidden="true"><path d="M3 8 L6 5 L9 8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </button>
+      </div>
+      <div style="display: flex; align-items: baseline; gap: 8px">
+        <span class="num" style="font-size: 18px; color: #EEF2F5">{{ total }}</span>
+        <span class="num" style="font-size: 11px; color: #A3CB8F">{{ rate }}/min</span>
+        <span class="num" style="margin-left: auto; font-size: 11px; color: #7D8A96">{{ clock }}</span>
+      </div>
+      <div style="font-size: 12px; color: #8D99A4">5 moving · 2 done · <span style="color: #F08A80">1 failed</span></div>
+    </div>
+    <button type="button" class="waiting" style="display: flex; align-items: center; gap: 8px; width: 100%; background: #1C1A12; border: 1px solid #4A3E1C; border-radius: 8px; padding: 6px 10px; font: inherit; color: #F2C14E; text-align: left">
+      <span style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: #F2C14E"></span>
+      <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">ui-export-button needs you</span>
+      <span style="font-weight: 600">Reply</span>
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":140}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this.timer = setInterval(() => this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 }), 1000);
+  }
+  componentWillUnmount() {
+    clearInterval(this.timer);
+  }
+  renderVals() {
+    const tick = (this.state && this.state.tick) || 0;
+    const ink = { opus: '#E39257', sonnet: '#63B6CC', haiku: '#A3CB8F' };
+    const ws = [
+      { m: 'sonnet', s: 'working', k: 249, rate: 2.3 },
+      { m: 'sonnet', s: 'waiting', k: 98 },
+      { m: 'sonnet', s: 'working', k: 219, rate: 2.7 },
+      { m: 'haiku', s: 'done', k: 31 },
+      { m: 'sonnet', s: 'failed', k: 74 }
+    ];
+    const K = 0.05;
+    const w = ws.map((x) => Math.max(1.5, x.k * K));
+    const trunkH = w.reduce((a, b) => a + b, 0) + (ws.length - 1) * 1.5;
+    const trunkTop = 58 - trunkH / 2;
+    let acc = trunkTop;
+    const bands = ws.map((x, i) => {
+      const y0 = acc + w[i] / 2; acc += w[i] + 1.5;
+      const y1 = 18 + i * 20;
+      const d = 'M12 ' + y0.toFixed(1) + ' C62 ' + y0.toFixed(1) + ' 62 ' + y1 + ' 122 ' + y1;
+      const color = x.s === 'waiting' ? '#F2C14E' : x.s === 'failed' ? '#E5534B' : ink[x.m];
+      return {
+        d,
+        bandStyle: 'stroke: ' + color + '; stroke-width: ' + w[i].toFixed(1) + 'px; opacity: ' + (x.s === 'done' ? 0.3 : 0.88),
+        currentStyle: x.s === 'working'
+          ? 'stroke: rgba(238,242,245,0.55); stroke-width: 1px; stroke-dasharray: 3 21; stroke-linecap: round; animation-duration: ' + (3.6 / x.rate).toFixed(2) + 's'
+          : 'display: none'
+      };
+    });
+    const total = 1073 + 5.8 * tick / 60;
+    const s = 2280 + tick;
+    return {
+      bands,
+      trunkTop: trunkTop.toFixed(1), trunkH: trunkH.toFixed(1),
+      total: (total / 1000).toFixed(3) + 'M',
+      rate: '5.8k',
+      clock: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+    };
+  }
+}
+</script>
+</body>
+</html>

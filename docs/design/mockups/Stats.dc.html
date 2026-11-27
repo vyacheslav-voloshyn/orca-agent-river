@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, analytics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b6d17f}a:hover{color:#d3e8a8}
+</style>
+</helmet>
+<div style="width: 380px; height: 860px; box-sizing: border-box; background: #1d1f1a; color: #dcdccd; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; border-left: 1px solid #33362e">
+
+  <div style="padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #2f322a">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9d8c">Agents</div>
+      <div style="display: flex; gap: 4px">
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Tree</button>
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Timeline</button>
+        <button type="button" style="background: #2c2f27; color: #dcdccd; border: 1px solid #3a3e34; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Stats</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 2px; background: #24261f; border-radius: 8px; padding: 2px">
+      <button type="button" style="flex: 1; background: transparent; color: #8e9182; border: 0; border-radius: 6px; padding: 5px; font: inherit; font-size: 12px">This run</button>
+      <button type="button" style="flex: 1; background: transparent; color: #8e9182; border: 0; border-radius: 6px; padding: 5px; font: inherit; font-size: 12px">Today</button>
+      <button type="button" style="flex: 1; background: #34372e; color: #ecece0; border: 0; border-radius: 6px; padding: 5px; font: inherit; font-size: 12px; font-weight: 600">7 days</button>
+    </div>
+  </div>
+
+  <div style="padding: 12px 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+    <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+      <div style="background: #24261f; border: 1px solid #2f322a; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 11px; color: #8e9182">{{ k.label }}</span>
+        <span style="font-size: 20px; font-weight: 600; color: #ecece0; font-family: 'JetBrains Mono', monospace">{{ k.value }}</span>
+        <span style="font-size: 11px; color: #a9ab9b">{{ k.sub }}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600">Tokens per day</span><span style="color: #8e9182">by model</span></div>
+    <div style="display: flex; align-items: flex-end; gap: 8px; height: 90px">
+      <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%">
+          <div style="{{ d.colStyle }}">
+            <div style="{{ d.haiku }}"></div>
+            <div style="{{ d.sonnet }}"></div>
+            <div style="{{ d.opus }}"></div>
+          </div>
+          <span style="font-size: 10px; color: #6f7264">{{ d.label }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600">Most tokens, by task</span><span style="color: #8e9182">7 days</span></div>
+    <sc-for list="{{ top }}" as="t" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; gap: 3px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px">
+          <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{ t.name }}</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #a9ab9b; white-space: nowrap">{{ t.tokens }} · {{ t.time }}</span>
+        </div>
+        <div style="height: 4px; background: #2a2c26; border-radius: 2px"><div style="{{ t.bar }}"></div></div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="margin: 4px 16px 16px; padding: 12px; border-radius: 10px; background: #24261f; border: 1px solid #33362e; display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 12px; font-weight: 600">Worth a look</div>
+    <sc-for list="{{ hints }}" as="h" hint-placeholder-count="3">
+      <div style="display: flex; gap: 8px; font-size: 12px; line-height: 1.4; color: #c4c5b6">
+        <span style="{{ h.dot }}" aria-hidden="true"></span>
+        <span>{{ h.text }}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const kpis = [
+      { label: 'Tokens', value: '9.4M', sub: '61% read from cache' },
+      { label: 'Est. cost', value: '$71', sub: 'at API list prices' },
+      { label: 'Tasks done', value: '42', sub: '5 failed · 3 retried' },
+      { label: 'Waited on you', value: '1h 12m', sub: 'median reply 4 min' }
+    ];
+    const raw = [
+      ['Fri', 0.6, 0.5, 0.2], ['Sat', 0.1, 0.1, 0.05], ['Sun', 0, 0.05, 0.02],
+      ['Mon', 0.9, 0.7, 0.3], ['Tue', 1.1, 0.8, 0.25], ['Wed', 0.7, 0.9, 0.35], ['Thu', 0.8, 0.5, 0.2]
+    ];
+    const max = 2.2;
+    const seg = (v, c) => 'width: 100%; background: ' + c + '; height: ' + (v / max * 100).toFixed(1) + '%';
+    const days = raw.map(([label, o, s, h]) => ({
+      label,
+      colStyle: 'flex: 1; width: 100%; display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 1px; border-radius: 3px; overflow: hidden',
+      opus: seg(o, '#f0936a'), sonnet: seg(s, '#74b4f0'), haiku: seg(h, '#93cf86')
+    }));
+    const t = [
+      ['Order export to CSV', 1.07, '38m'],
+      ['Flaky e2e on checkout', 0.94, '1h 05m'],
+      ['Planner API pagination', 0.71, '44m'],
+      ['Docs for webhooks', 0.33, '21m'],
+      ['Dependency bumps', 0.29, '17m']
+    ];
+    const top = t.map(([name, v, time]) => ({
+      name, time, tokens: v >= 1 ? v.toFixed(2) + 'M' : Math.round(v * 1000) + 'k',
+      bar: 'height: 4px; border-radius: 2px; background: #b6d17f; width: ' + (v / 1.07 * 100).toFixed(0) + '%'
+    }));
+    const dot = (c) => 'flex: none; width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; background: ' + c;
+    const hints = [
+      { dot: dot('#f0c56a'), text: 'Flaky e2e on checkout: 3 retries of the same worker, 410k tokens on runs that failed.' },
+      { dot: dot('#74b4f0'), text: 'Opus subagents did 9 read-only searches. Haiku would have done them for about a tenth of the tokens.' },
+      { dot: dot('#93cf86'), text: 'Workers you answered within 5 minutes finished 2× faster than the rest.' }
+    ];
+    return { kpis, days, top, hints };
+  }
+}
+</script>
+</body>
+</html>

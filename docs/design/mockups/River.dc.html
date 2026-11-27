@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, token river</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1216}
+a{color:#63B6CC}a:hover{color:#9AD3E2}
+::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
+button{cursor:pointer}
+button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+@keyframes draw{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@keyframes pool{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.6);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes caret{50%{opacity:0}}
+.band{animation:draw 1.2s cubic-bezier(.16,1,.3,1) both;transition:opacity .25s ease}
+.current{animation:flow linear infinite}
+.ring{transform-box:fill-box;transform-origin:center;animation:pool 1.8s cubic-bezier(.16,1,.3,1) infinite}
+.label{animation:rise .6s cubic-bezier(.16,1,.3,1) both;transition:opacity .25s ease}
+.caret{display:inline-block;width:6px;height:12px;margin-left:3px;vertical-align:-1px;background:#63B6CC;animation:caret 1s steps(1) infinite}
+@media (prefers-reduced-motion: reduce){.band,.current,.ring,.label,.caret{animation:none}}
+</style>
+</helmet>
+<div style="width: 380px; height: 860px; box-sizing: border-box; background: #0F1216; color: #D9E0E6; font-family: Geist, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="padding: 10px 12px 0; display: flex; gap: 2px; border-bottom: 1px solid #1E252D" role="tablist" aria-label="Agents views">
+    <button type="button" role="tab" aria-selected="true" style="background: transparent; color: #EEF2F5; border: 0; border-bottom: 2px solid #63B6CC; padding: 6px 10px 8px; font: inherit; font-weight: 600">Flow</button>
+    <button type="button" role="tab" aria-selected="false" style="background: transparent; color: #7D8A96; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px 8px; font: inherit">Timeline</button>
+    <button type="button" role="tab" aria-selected="false" style="background: transparent; color: #7D8A96; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px 8px; font: inherit">Ledger</button>
+  </div>
+
+  <div style="padding: 16px 16px 6px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+      <h1 style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: #EEF2F5">Order export to CSV</h1>
+      <span class="num" style="font-size: 12px; color: #7D8A96">{{ runClock }}</span>
+    </div>
+    <div style="display: flex; align-items: baseline; gap: 14px">
+      <span class="num" style="font-size: 24px; font-weight: 500; letter-spacing: -0.02em; color: #EEF2F5">{{ total }}</span>
+      <span style="font-size: 12px; color: #7D8A96">tokens</span>
+      <span class="num" style="margin-left: auto; font-size: 12px; color: #A3CB8F">{{ rate }}/min</span>
+      <span class="num" style="font-size: 12px; color: #7D8A96">≈ {{ cost }}</span>
+    </div>
+  </div>
+
+  <div style="position: relative; width: 380px; height: 300px; flex: none">
+    <div style="position: absolute; left: 16px; top: 6px; display: flex; align-items: baseline; gap: 8px">
+      <span style="font-weight: 600; color: #E39257">Coordinator</span>
+      <span class="num" style="font-size: 11px; color: #9AA6B1">{{ coordTokens }} · opus</span>
+    </div>
+    <sc-for list="{{ bands }}" as="b" hint-placeholder-count="10">
+      <svg width="380" height="300" style="{{ b.svgStyle }}" aria-hidden="true">
+        <path d="{{ b.d }}" fill="none" class="band" style="{{ b.bandStyle }}"></path>
+        <path d="{{ b.d }}" fill="none" class="current" style="{{ b.currentStyle }}"></path>
+      </svg>
+    </sc-for>
+    <svg width="380" height="300" style="position: absolute; inset: 0; pointer-events: none" aria-hidden="true">
+      <rect x="12" y="{{ trunkTop }}" width="6" height="{{ trunkH }}" rx="3" fill="#E39257"></rect>
+      <circle cx="{{ pool.x }}" cy="{{ pool.y }}" r="5" fill="#F2C14E"></circle>
+      <circle cx="{{ pool.x }}" cy="{{ pool.y }}" r="5" fill="none" stroke="#F2C14E" stroke-width="1.5" class="ring"></circle>
+      <path d="{{ fray }}" stroke="#E5534B" stroke-width="2" stroke-linecap="round" fill="none"></path>
+    </svg>
+    <sc-for list="{{ labels }}" as="l" hint-placeholder-count="8">
+      <div class="label" style="{{ l.style }}" onMouseEnter="{{ l.enter }}" onMouseLeave="{{ l.leave }}">
+        <span style="{{ l.nameStyle }}">{{ l.name }}</span>
+        <span class="num" style="font-size: 11px; color: #7D8A96; white-space: nowrap">{{ l.meta }}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="margin: 4px 12px 0; padding: 12px; border-radius: 10px; background: #1C1A12; border: 1px solid #4A3E1C; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+      <span style="font-weight: 600; color: #F2C14E">ui-export-button is waiting for you</span>
+      <span class="num" style="font-size: 11px; color: #C9A84A">{{ waitClock }}</span>
+    </div>
+    <p style="margin: 0; color: #E9DFC2; line-height: 1.45">Keep the export CSV only, or add XLSX now? XLSX adds one dependency and about 40 kB to the bundle.</p>
+    <div style="display: flex; gap: 8px">
+      <button type="button" style="background: #F2C14E; color: #1A1407; border: 0; border-radius: 7px; padding: 7px 14px; font: inherit; font-weight: 600">Reply</button>
+      <button type="button" style="background: transparent; color: #F2C14E; border: 1px solid #5C4C22; border-radius: 7px; padding: 7px 14px; font: inherit">Open chat</button>
+    </div>
+  </div>
+
+  <div style="padding: 16px 16px 0; display: flex; flex-direction: column; gap: 2px">
+    <h2 style="margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #EEF2F5">Moving now</h2>
+    <sc-for list="{{ moving }}" as="m" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 7px 0; border-top: 1px solid #1A2027">
+        <div style="display: flex; align-items: baseline; gap: 8px">
+          <span style="{{ m.swatch }}" aria-hidden="true"></span>
+          <span style="font-weight: 500; color: #EEF2F5">{{ m.name }}</span>
+          <span class="num" style="margin-left: auto; font-size: 11px; color: #9AA6B1">{{ m.rate }}/min</span>
+        </div>
+        <div style="padding-left: 14px; font-size: 12px; color: #8D99A4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ m.act }}<span class="caret"></span></div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":860}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this.timer = setInterval(() => this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 }), 1000);
+  }
+  componentWillUnmount() {
+    clearInterval(this.timer);
+  }
+  renderVals() {
+    const tick = (this.state && this.state.tick) || 0;
+    const hover = (this.state && this.state.hover) || null;
+    const ink = { opus: '#E39257', sonnet: '#63B6CC', haiku: '#A3CB8F' };
+    const K = 0.09;
+    const X0 = 18, XS = 132, X1 = 214;
+    const workers = [
+      { id: 'api', name: 'api-export', m: 'sonnet', s: 'working', own: 186, rate: 1.4, el: 842, act: 'pnpm test · 31 of 40 passed',
+        kids: [
+          { id: 'search', name: 'search', m: 'haiku', s: 'done', own: 22, el: 41 },
+          { id: 'rev', name: 'reviewer', m: 'opus', s: 'working', own: 41, rate: 0.9, el: 190, act: 'Reading src/export/csv.ts' }
+        ] },
+      { id: 'ui', name: 'ui-export-button', m: 'sonnet', s: 'waiting', own: 98, el: 543, kids: [] },
+      { id: 'mig', name: 'migrations', m: 'sonnet', s: 'working', own: 162, rate: 0.6, el: 740, act: 'Waiting for seed-data to finish',
+        kids: [ { id: 'seed', name: 'seed-data', m: 'haiku', s: 'working', own: 57, rate: 2.1, el: 245, act: 'Writing fixtures/orders.sql' } ] },
+      { id: 'docs', name: 'docs', m: 'haiku', s: 'done', own: 31, el: 360, kids: [] },
+      { id: 'e2e', name: 'e2e', m: 'sonnet', s: 'failed', own: 74, el: 432, kids: [] }
+    ];
+    const live = (n) => n.s === 'working' ? n.own + n.rate * tick / 60 : n.own;
+    const secs = (n) => n.s === 'working' || n.s === 'waiting' ? n.el + tick : n.el;
+    const fmtK = (k) => k >= 1000 ? (k / 1000).toFixed(2) + 'M' : (k >= 100 ? k.toFixed(0) : k.toFixed(1)) + 'k';
+    const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const curve = (x0, y0, x1, y1) => {
+      const xm = (x0 + x1) / 2;
+      let len = 0, px = x0, py = y0;
+      for (let i = 1; i <= 24; i++) {
+        const t = i / 24, u = 1 - t;
+        const x = u*u*u*x0 + 3*u*u*t*xm + 3*u*t*t*xm + t*t*t*x1;
+        const y = u*u*u*y0 + 3*u*u*t*y0 + 3*u*t*t*y1 + t*t*t*y1;
+        len += Math.hypot(x - px, y - py); px = x; py = y;
+      }
+      return { d: 'M' + x0 + ' ' + y0 + ' C' + xm + ' ' + y0 + ' ' + xm + ' ' + y1 + ' ' + x1 + ' ' + y1, len: Math.ceil(len) };
+    };
+
+    const rows = [];
+    workers.forEach((w) => { rows.push(w); w.kids.forEach((k) => rows.push(k)); });
+    rows.forEach((r, i) => { r.y = 46 + i * 31; r.i = i; });
+
+    const width = (k) => Math.max(2, k * K);
+    const totals = workers.map((w) => width(w.own + w.kids.reduce((a, k) => a + k.own, 0)));
+    const trunkH = totals.reduce((a, b) => a + b, 0) + (workers.length - 1) * 2;
+    const trunkTop = 150 - trunkH / 2;
+
+    const bands = [];
+    const dim = (id, parent) => hover && hover !== id && hover !== parent;
+    const band = (key, c, w, n, delay, parentId) => {
+      const color = n.s === 'waiting' ? '#F2C14E' : n.s === 'failed' ? '#E5534B' : ink[n.m];
+      const op = n.s === 'done' ? 0.3 : 0.88;
+      const flowing = n.s === 'working';
+      bands.push({
+        d: c.d,
+        svgStyle: 'position: absolute; inset: 0; pointer-events: none; overflow: visible',
+        bandStyle: 'stroke: ' + color + '; stroke-width: ' + w.toFixed(1) + 'px; --len: ' + c.len + '; stroke-dasharray: ' + c.len + '; animation-delay: ' + delay + 'ms; opacity: ' + (dim(n.id, parentId) ? 0.12 : op),
+        currentStyle: flowing
+          ? 'stroke: rgba(238,242,245,0.55); stroke-width: ' + Math.max(1, Math.min(2.2, w / 5)).toFixed(1) + 'px; stroke-dasharray: 3 21; stroke-linecap: round; animation-duration: ' + (2.4 / n.rate).toFixed(2) + 's; opacity: ' + (dim(n.id, parentId) ? 0 : 1)
+          : 'display: none'
+      });
+    };
+
+    let acc = trunkTop;
+    workers.forEach((w, wi) => {
+      const tw = totals[wi];
+      const y0 = acc + tw / 2;
+      acc += tw + 2;
+      if (!w.kids.length) {
+        band(w.id, curve(X0, y0, X1, w.y), tw, w, wi * 90);
+        return;
+      }
+      band(w.id, curve(X0, y0, XS, w.y), tw, w, wi * 90);
+      let top = w.y - tw / 2;
+      const ow = width(w.own);
+      band(w.id + 'o', curve(XS, top + ow / 2, X1, w.y), ow, w, wi * 90 + 500);
+      top += ow;
+      w.kids.forEach((k, ki) => {
+        const kw = width(k.own);
+        band(k.id, curve(XS, top + kw / 2, X1, k.y), kw, k, wi * 90 + 600 + ki * 120, w.id);
+        top += kw;
+      });
+    });
+
+    const nameColor = { working: '#EEF2F5', waiting: '#F2C14E', done: '#7D8A96', failed: '#F08A80' };
+    const labels = rows.map((r) => ({
+      name: r.name,
+      meta: fmtK(live(r)) + ' · ' + (r.s === 'failed' ? 'failed' : r.s === 'done' ? 'done ' + clock(r.el) : clock(secs(r))),
+      style: 'position: absolute; left: 226px; top: ' + (r.y - 16) + 'px; width: 142px; height: 31px; display: flex; flex-direction: column; justify-content: center; gap: 1px; animation-delay: ' + (300 + r.i * 60) + 'ms; opacity: ' + (hover && hover !== r.id ? 0.4 : 1),
+      nameStyle: 'font-size: 13px; font-weight: 500; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + nameColor[r.s],
+      enter: () => this.setState({ hover: r.id }),
+      leave: () => this.setState({ hover: null })
+    }));
+
+    const ui = rows.find((r) => r.id === 'ui');
+    const e2e = rows.find((r) => r.id === 'e2e');
+    const fray = 'M' + (X1 + 1) + ' ' + (e2e.y - 4) + ' L' + (X1 + 7) + ' ' + (e2e.y + 4) + ' M' + (X1 + 7) + ' ' + (e2e.y - 4) + ' L' + (X1 + 1) + ' ' + (e2e.y + 4);
+
+    const coordOwn = { own: 402, rate: 0.8, s: 'working' };
+    const sum = live(coordOwn) + rows.reduce((a, r) => a + live(r), 0);
+    const rate = coordOwn.rate + rows.filter((r) => r.s === 'working').reduce((a, r) => a + r.rate, 0);
+
+    const moving = rows.filter((r) => r.s === 'working').map((r) => ({
+      name: r.name,
+      act: r.act,
+      rate: r.rate.toFixed(1) + 'k',
+      swatch: 'flex: none; width: 6px; height: 6px; border-radius: 2px; transform: translateY(-1px); background: ' + ink[r.m]
+    }));
+
+    return {
+      bands, labels, moving, fray,
+      trunkTop: trunkTop.toFixed(1), trunkH: trunkH.toFixed(1),
+      pool: { x: X1 + 4, y: ui.y },
+      total: fmtK(sum),
+      coordTokens: fmtK(live(coordOwn)),
+      rate: rate.toFixed(1) + 'k',
+      cost: '$' + (sum * 0.0082).toFixed(2) + ' est.',
+      runClock: clock(2280 + tick) + ' elapsed',
+      waitClock: 'waiting ' + clock(252 + tick)
+    };
+  }
+}
+</script>
+</body>
+</html>

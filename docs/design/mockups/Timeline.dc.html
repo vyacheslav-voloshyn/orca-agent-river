@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents panel, timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b6d17f}a:hover{color:#d3e8a8}
+</style>
+</helmet>
+<div style="width: 380px; height: 860px; box-sizing: border-box; background: #1d1f1a; color: #dcdccd; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; border-left: 1px solid #33362e">
+
+  <div style="padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #2f322a">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9d8c">Agents</div>
+      <div style="display: flex; gap: 4px">
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Tree</button>
+        <button type="button" style="background: #2c2f27; color: #dcdccd; border: 1px solid #3a3e34; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Timeline</button>
+        <button type="button" style="background: transparent; color: #8e9182; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px">Stats</button>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <div style="font-size: 15px; font-weight: 600; color: #ecece0">Order export to CSV</div>
+      <div style="font-size: 12px; color: #8e9182">Last 38 min · bar color is the model, bar length is wall time</div>
+    </div>
+  </div>
+
+  <div style="padding: 10px 12px 4px; display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #6f7264">
+      <span style="width: 112px; flex: none"></span>
+      <div style="flex: 1; display: flex; justify-content: space-between"><span>−38m</span><span>−25m</span><span>−12m</span><span>now</span></div>
+    </div>
+    <sc-for list="{{ lanes }}" as="l" hint-placeholder-count="9">
+      <div style="display: flex; align-items: center; height: 26px">
+        <div style="{{ l.labelStyle }}">{{ l.name }}</div>
+        <div style="flex: 1; position: relative; height: 100%; border-left: 1px solid #2f322a">
+          <div style="position: absolute; left: 33%; top: 0; bottom: 0; border-left: 1px dashed #2a2c26"></div>
+          <div style="position: absolute; left: 66%; top: 0; bottom: 0; border-left: 1px dashed #2a2c26"></div>
+          <div style="{{ l.barStyle }}"></div>
+          <sc-if value="{{ l.wait }}" hint-placeholder-val="{{ false }}">
+            <div style="{{ l.waitStyle }}"></div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-for>
+    <div style="display: flex; gap: 12px; padding: 8px 0 0 112px; font-size: 11px; color: #a9ab9b; flex-wrap: wrap">
+      <span><span style="color: #f0936a">■</span> Opus</span>
+      <span><span style="color: #74b4f0">■</span> Sonnet</span>
+      <span><span style="color: #93cf86">■</span> Haiku</span>
+      <span><span style="color: #f0c56a">▨</span> waiting for you</span>
+    </div>
+  </div>
+
+  <div style="margin: 12px; padding: 12px; border-radius: 10px; background: #24261f; border: 1px solid #33362e; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div style="font-weight: 600; color: #ecece0">migrations</div>
+      <div style="font-size: 11px; color: #74b4f0; font-weight: 600; text-transform: uppercase">sonnet</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; font-size: 12px">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Sent by</span><span>Coordinator</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Worktree</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px">migrations</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Queued before start</span><span>1m 40s</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Running</span><span>12m</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Tokens</span><span style="font-family: 'JetBrains Mono', monospace">162k · 71% cache</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="color: #8e9182">Spawned</span><span>1 worker, 2 subagents</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 11px; color: #8e9182">Tokens per turn</span>
+      <div style="display: flex; align-items: flex-end; gap: 3px; height: 36px">
+        <sc-for list="{{ turns }}" as="t" hint-placeholder-count="14">
+          <div style="{{ t.style }}"></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <button type="button" style="background: #2c2f27; color: #dcdccd; border: 1px solid #3a3e34; border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 12px">Open worktree</button>
+      <button type="button" style="background: transparent; color: #a9ab9b; border: 1px solid #3a3e34; border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 12px">Read output</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const color = { opus: '#f0936a', sonnet: '#74b4f0', haiku: '#93cf86' };
+    const span = 38;
+    const raw = [
+      { d: 0, name: 'Coordinator', m: 'opus', a: 0, b: 38 },
+      { d: 1, name: 'api-export', m: 'sonnet', a: 24, b: 38 },
+      { d: 2, name: 'search', m: 'haiku', a: 25, b: 25.7 },
+      { d: 2, name: 'reviewer', m: 'opus', a: 35, b: 38 },
+      { d: 1, name: 'ui-export-button', m: 'sonnet', a: 22, b: 31, w: 38 },
+      { d: 1, name: 'migrations', m: 'sonnet', a: 26, b: 38, sel: true },
+      { d: 2, name: 'seed-data', m: 'haiku', a: 34, b: 38 },
+      { d: 1, name: 'docs', m: 'haiku', a: 20, b: 26 },
+      { d: 1, name: 'e2e', m: 'sonnet', a: 27, b: 34, fail: true }
+    ];
+    const pct = (x) => (x / span * 100).toFixed(2) + '%';
+    const lanes = raw.map((r) => ({
+      name: r.name,
+      wait: !!r.w,
+      labelStyle: 'width: 112px; flex: none; box-sizing: border-box; padding-left: ' + (r.d * 10) + 'px; padding-right: 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (r.sel ? '#ecece0; font-weight: 600' : '#a9ab9b'),
+      barStyle: 'position: absolute; top: 8px; height: 10px; border-radius: 3px; left: ' + pct(r.a) + '; width: max(4px, ' + pct(r.b - r.a) + '); background: ' + color[r.m] +
+        (r.fail ? '; box-shadow: 0 0 0 2px #f08a80; opacity: 0.6' : '') + (r.sel ? '; box-shadow: 0 0 0 2px #ecece0' : ''),
+      waitStyle: r.w ? 'position: absolute; top: 8px; height: 10px; border-radius: 3px; left: ' + pct(r.b) + '; width: ' + pct(r.w - r.b) + '; background: repeating-linear-gradient(135deg, #f0c56a 0 3px, #3a2f17 3px 6px)' : ''
+    }));
+    const t = [8, 14, 11, 22, 9, 16, 30, 12, 7, 19, 25, 10, 13, 6];
+    const turns = t.map((v) => ({ style: 'flex: 1; border-radius: 2px; background: #74b4f0; opacity: 0.8; height: ' + Math.round(v / 30 * 100) + '%' }));
+    return { lanes, turns };
+  }
+}
+</script>
+</body>
+</html>
