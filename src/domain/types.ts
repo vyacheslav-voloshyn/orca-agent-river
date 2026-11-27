@@ -5,8 +5,9 @@ export type TaskStatus = 'pending' | 'ready' | 'dispatched' | 'completed' | 'fai
 export type OrcaState = { state: 'working' | 'blocked' | 'waiting' | 'done'; since: number }
 
 // Rows as the sources hand them to the domain. Times are epoch ms.
-// A workspaceId is always Orca's `<repoId>::<path>` form: the one agent-session-domain.db and
-// agent.status.changed carry and `file open-changed --worktree id:` takes, not workspace.list's `identity:wt2:local:<uuid>`.
+// A workspaceId is Orca's id as agent-session-domain.db and agent.status.changed carry it, not
+// workspace.list's `identity:wt2:local:<uuid>`: `<repoId>::<path>` for a worktree (the form
+// `file open-changed --worktree id:` takes), `folder:<uuid>` for a folder workspace (no path, no diff).
 export type RunRow = {
   id: string; objective: string; coordinatorOrcaSessionId: string | null
   coordinatorHandle: string | null // runs.coordinator_handle: a terminal coordinator's handle, null for a chat; `--from` for gate-resolve and deny
@@ -22,7 +23,7 @@ export type DispatchRow = {
 export type GateRow = { id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout' }
 export type QuestionRow = { messageId: string; runId: string; dispatchId: string; status: 'pending' | 'answered' | 'closed' }
 export type ApprovalRow = { approvalId: string; dispatchId: string; title: string; detail: string | null }
-export type SessionInfo = { orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean } // workspaceId: `<repoId>::<path>`
+export type SessionInfo = { orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean } // workspaceId: see the note above RunRow
 export type SubagentMeta = { agentId: string; agentType: string; description: string; toolUseId: string; spawnDepth: number; finished: boolean }
 
 export type ModelUsage = { input: number; output: number; cacheRead: number; cacheCreation: number }
@@ -48,7 +49,7 @@ export type World = {
   transcripts: Map<string, TranscriptSummary>        // by Claude session id, or `sub:<agentId>`
   subagents: Map<string, SubagentMeta[]>             // by parent Claude session id
   orcaStates: Map<string, OrcaState>                 // by Claude session id
-  focusedWorkspaceId: string | null                 // `<repoId>::<path>`
+  focusedWorkspaceId: string | null                 // see the note above RunRow
   pickedRunId: string | null
 }
 
@@ -66,7 +67,7 @@ export type AgentView = {
   tokens: number; cacheRead: number; cacheHitPct: number | null; costUsd: number | null; rateKPerMin: number
   transcript: boolean
   dispatchId: string | null        // latest dispatch of the folded node; actions target it
-  workspaceId: string | null; orcaSessionId: string | null  // workspaceId: `<repoId>::<path>`
+  workspaceId: string | null; orcaSessionId: string | null  // workspaceId: see the note above RunRow
 }
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
