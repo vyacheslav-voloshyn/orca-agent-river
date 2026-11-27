@@ -1,0 +1,86 @@
+export type AgentKind = 'coordinator' | 'worker' | 'subagent'
+export type StatusKey = 'needs' | 'working' | 'quiet' | 'blocked' | 'done' | 'failed'
+export type DispatchStatus = 'pending' | 'dispatched' | 'completed' | 'failed' | 'circuit_broken'
+export type TaskStatus = 'pending' | 'ready' | 'dispatched' | 'completed' | 'failed' | 'blocked'
+export type OrcaState = { state: 'working' | 'blocked' | 'waiting' | 'done'; since: number }
+
+// Rows as the sources hand them to the domain. Times are epoch ms.
+export type RunRow = { id: string; objective: string; coordinatorOrcaSessionId: string | null; createdAt: number; updatedAt: number }
+export type TaskRow = { id: string; runId: string; parentId: string | null; title: string | null; status: TaskStatus; createdAt: number; completedAt: number | null }
+export type DispatchRow = {
+  id: string; runId: string; taskId: string
+  assigneeOrcaSessionId: string | null; creatorOrcaSessionId: string | null
+  creatorDispatchId: string | null; followUpOfDispatchId: string | null
+  status: DispatchStatus; createdAt: number; dispatchedAt: number | null; completedAt: number | null
+}
+export type GateRow = { id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout' }
+export type QuestionRow = { messageId: string; runId: string; dispatchId: string; status: 'pending' | 'answered' | 'closed' }
+export type ApprovalRow = { approvalId: string; dispatchId: string; title: string; detail: string | null }
+export type SessionInfo = { orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean }
+export type SubagentMeta = { agentId: string; agentType: string; description: string; toolUseId: string; spawnDepth: number; finished: boolean }
+
+export type ModelUsage = { input: number; output: number; cacheRead: number; cacheCreation: number }
+export type Usage = Record<string, ModelUsage> // key: model family ('Opus', 'Sonnet', 'Haiku' or the raw id)
+
+export type TranscriptSummary = {
+  cwd: string | null
+  usage: Usage
+  byMessage: Record<string, { family: string; usage: ModelUsage; at: number }> // dedupe by message.id
+  model: string | null            // family of the latest assistant message
+  firstAt: number | null
+  lastOutputAt: number | null     // timestamp of the latest line of any type
+  step: string | null
+  ask: { toolUseId: string; text: string } | null  // open AskUserQuestion
+  erroredToolUseIds: string[]
+  spawnedToolUseIds: string[]     // Agent or Task tool calls
+}
+
+export type World = {
+  runs: RunRow[]; tasks: TaskRow[]; dispatches: DispatchRow[]
+  gates: GateRow[]; questions: QuestionRow[]; approvals: ApprovalRow[]
+  sessions: Map<string, SessionInfo>                 // by Orca session id
+  transcripts: Map<string, TranscriptSummary>        // by Claude session id, or `sub:<agentId>`
+  subagents: Map<string, SubagentMeta[]>             // by parent Claude session id
+  orcaStates: Map<string, OrcaState>                 // by Claude session id
+  focusedWorkspaceId: string | null
+  pickedRunId: string | null
+}
+
+// Snapshot posted to the panel.
+export type Ask =
+  | { kind: 'permission'; text: string; approvalId: string | null }
+  | { kind: 'question'; text: string }
+  | { kind: 'gate'; gateId: string; text: string; options: string[] }
+  | { kind: 'idle'; text: string }
+export type AgentView = {
+  id: string                       // `c:<runId>` | `d:<rootDispatchId>` | `s:<agentId>`
+  kind: AgentKind; name: string; parentId: string | null; depth: number
+  model: string | null; status: StatusKey; quietMin: number | null; step: string; ask: Ask | null
+  startedAt: number | null; endedAt: number | null; queuedMs: number | null; waitingSince: number | null
+  tokens: number; cacheRead: number; cacheHitPct: number | null; costUsd: number | null; rateKPerMin: number
+  transcript: boolean
+  dispatchId: string | null        // latest dispatch of the folded node; actions target it
+  workspaceId: string | null; orcaSessionId: string | null
+}
+export type RunView = {
+  id: string; objective: string; createdAt: number; waitingCount: number
+  tokens: number; costUsd: number | null; rateKPerMin: number
+  byModel: { model: string; tokens: number }[]
+  agents: AgentView[]              // depth-first pre-order, siblings by startedAt
+}
+export type RunSummary = { id: string; objective: string; waitingCount: number; tokens: number }
+export type SnapshotError =
+  | { kind: 'schema'; db: string; missing: string[]; orcaVersion: string | null }
+  | { kind: 'unreadable'; db: string; message: string }
+export type Snapshot = {
+  at: number; run: RunView | null; runs: RunSummary[]
+  error: SnapshotError | null; cliFound: boolean; sendSupported: boolean
+}
+
+// Panel <-> worker bridge.
+// plugin.request names: 'river.snapshot' (null) -> Snapshot; 'river.pickRun' ({ runId }) -> Snapshot;
+// 'river.visible' ({ visible: boolean }) -> { ok: true }; 'river.action' (ActionRequest) -> ActionResult.
+// panels.post name: 'river.changed', payload Snapshot.
+export type ActionName = 'openChat' | 'openWorktree' | 'readOutput' | 'stop' | 'retry' | 'merge' | 'reviewDiff' | 'reply' | 'deny' | 'resolveGate'
+export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string }
+export type ActionResult = { ok: true; message: string; output?: string } | { ok: false; error: string }
