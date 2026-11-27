@@ -241,8 +241,8 @@ after the run. Every action check ran inside the plugin worker (`orca plugin dev
 not from an agent shell. Throwaway run: `run_5703766fb776` ("Agent River spike (throwaway)"),
 coordinated by an Orca terminal (`term_7f940282-…`), left in the database with its two probe
 dispatches (`ctx_b933a0ae07df` completed, `ctx_1c8e082d8369` stopped, shown as `failed`). Checks h, j and k needed the
-author, who was not available; their unconfirmed parts are listed below. The plan has no step for
-them yet: they need a live check before Task 11 and 12 rely on them.
+author, who was not available; their unconfirmed parts are listed below. Task 20 confirms h and j
+live; k stays degraded until a live permission prompt confirms it.
 
 - **a. Panel: pass.** `<script type="module">` with a relative ES import, `@font-face` from a local
   woff2 (`document.fonts.check` true under a family name the system does not have), the mockup's
@@ -272,11 +272,11 @@ them yet: they need a live check before Task 11 and 12 rely on them.
   `--to orca_session_id:<chat> --from plugin:agent-river` is delivered at once and wakes the chat
   (stored with `run_id = "run_unbound"`). A message to `run:<id>` whose coordinator is a terminal is
   queued, not pushed. A message to the coordinator's own handle was re-addressed to `run:<id>` by
-  Orca's routing trigger. Not tested: delivery to a chat coordinator (most real runs have one; the
-  `orca_session_id` send above reached a worker chat). Decision, provisional: `SEND_MODE = {
-  supported: true, from: 'plugin:agent-river', replyTo: 'orca_session_id' }`; Retry and Merge stay
-  `--to run:<id>` with the same `--from`. Confirm that a chat coordinator is woken by both before
-  Task 11 relies on them.
+  Orca's routing trigger. A chat coordinator is woken by both forms: sent from a shell with no
+  `ORCA_*` variables, `--to run:<id> --from plugin:agent-river` and `--to orca_session_id:<coordinator>
+  --from plugin:agent-river` each arrived at once in the coordinator chat as mail from
+  `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, from: 'plugin:agent-river',
+  replyTo: 'orca_session_id' }`; Retry and Merge send `--to run:<id>` with the same `--from`.
 - **f. `file open-changed` for another worktree: pass.** With the `~/chats` folder focused,
   `file open-changed --worktree id:<repoId>::<path> --mode diff --focus --json` answered
   `{ worktree, mode, opened: [{ path, mode: "diff", staged, opened: true, kind }], skipped,
