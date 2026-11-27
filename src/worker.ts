@@ -1,0 +1,319 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { OrcaWorkerApi } from 'orca/worker'
+import type {
+  ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World
+} from './domain/types.ts'
+import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
+import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
+import { createActions, SEND_MODE } from './actions.ts'
+import type { ActionTarget } from './actions.ts'
+import { findCli, runCli } from './cli.ts'
+import { openOrchestration } from './sources/orchestration.ts'
+import type { OrchestrationReader } from './sources/orchestration.ts'
+import { findTranscript, openSessions } from './sources/sessions.ts'
+import type { SessionsReader } from './sources/sessions.ts'
+import { JsonlTail, listSubagents, tailText, TranscriptWatcher } from './sources/transcripts.ts'
+import { startOrcaSource } from './sources/orca.ts'
+
+const ORCA_DIR = join(homedir(), '.config', 'orca')
+const PROJECTS_DIR = join(homedir(), '.claude', 'projects')
+const TICK_MS = 2000
+const POST_GAP_MS = 1000
+const POST_LIMIT = 256 * 1024
+
+type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
+type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
+
+const EMPTY_ROWS: Rows = { runs: [], tasks: [], dispatches: [], gates: [], questions: [], approvals: [] }
+
+let stop: (() => void) | null = null
+
+export default async function activate(orca: OrcaWorkerApi): Promise<void> {
+  let orch: OrchestrationReader | null = null
+  let sessionsDb: SessionsReader | null = null
+  let orchError: SnapshotError | null = null
+  let sessionsError: SnapshotError | null = null
+  let rows: Rows = EMPTY_ROWS
+  let sessions = new Map<string, SessionInfo>()
+  let pickedRunId: string | null = null
+  let lastFocused: string | null = null
+  let quietMin = 3
+  let cliPath = ''
+
+  // Keyed by Claude session id, or `sub:<agentId>` for a subagent. A finished agent's file is
+  // dropped from the watcher but its tail stays, so a follow-up dispatch catches up from the offset.
+  const files = new Map<string, Transcript>()
+  const byPath = new Map<string, Transcript>()
+  const subagents = new Map<string, SubagentMeta[]>()
+  // Sessions searched once without a hit; finished ones are not searched again.
+  const searched = new Set<string>()
+  let watched = new Set<string>()
+
+  const watcher = new TranscriptWatcher({
+    statMs: TICK_MS,
+    onChange: (path) => {
+      const t = byPath.get(path)
+      if (t && read(t)) schedule()
+    }
+  })
+  const source = startOrcaSource(orca, () => schedule())
+
+  function read(t: Transcript): boolean {
+    const r = t.tail.read()
+    if (r.reset) t.summary = emptySummary()
+    for (const line of r.lines) {
+      const e = parseLine(line)
+      if (e) t.summary = applyEntry(t.summary, e)
+    }
+    return r.reset || r.lines.length > 0
+  }
+
+  function track(key: string, path: string): Transcript {
+    let t = files.get(key)
+    if (!t) {
+      t = { key, path, tail: new JsonlTail(path), summary: emptySummary(), scanned: false }
+      files.set(key, t)
+      byPath.set(path, t)
+      read(t)
+    }
+    return t
+  }
+
+  function openReaders(): boolean {
+    let changed = false
+    if (!orch) {
+      const o = openOrchestration(join(ORCA_DIR, 'orchestration.db'))
+      if (o.ok) {
+        orch = o.reader
+        orchError = null
+        rows = orch.read(Date.now())
+        changed = true
+      } else orchError = o.error
+    }
+    if (!sessionsDb) {
+      const s = openSessions(join(ORCA_DIR, 'agent-session-domain.db'))
+      if (s.ok) {
+        sessionsDb = s.reader
+        sessionsError = null
+        changed = true
+      } else sessionsError = s.error
+    }
+    return changed
+  }
+
+  function world(): World {
+    const transcripts = new Map<string, TranscriptSummary>()
+    for (const [key, t] of files) transcripts.set(key, t.summary)
+    return {
+      ...rows, sessions, transcripts, subagents,
+      orcaStates: source.states, focusedWorkspaceId: source.focusedWorkspaceId(), pickedRunId
+    }
+  }
+
+  // A session is followed live while it has open work, its run is live (coordinators), or Orca
+  // reports it busy; anything else is read once.
+  function activeSessions(w: World, now: number): Set<string> {
+    const active = new Set<string>()
+    for (const d of w.dispatches) {
+      if (d.assigneeOrcaSessionId && (d.status === 'pending' || d.status === 'dispatched')) active.add(d.assigneeOrcaSessionId)
+    }
+    for (const r of w.runs) if (r.coordinatorOrcaSessionId && isLive(w, r, now)) active.add(r.coordinatorOrcaSessionId)
+    for (const s of w.sessions.values()) {
+      if (s.claudeSessionIds.some((cid) => { const st = w.orcaStates.get(cid)?.state; return st !== undefined && st !== 'done' })) {
+        active.add(s.orcaSessionId)
+      }
+    }
+    return active
+  }
+
+  function refresh(): void {
+    const now = Date.now()
+    let rowsChanged = openReaders()
+    if (orch?.changed()) {
+      rows = orch.read(now)
+      rowsChanged = true
+    }
+    if (sessionsDb && (sessionsDb.changed() || rowsChanged)) {
+      const ids = new Set<string>()
+      for (const r of rows.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
+      for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
+      sessions = sessionsDb.read([...ids])
+    }
+
+    const active = activeSessions(world(), now)
+    const live = new Set<string>()
+    for (const s of sessions.values()) {
+      const on = active.has(s.orcaSessionId)
+      for (const cid of s.claudeSessionIds) {
+        let t = files.get(cid)
+        if (!t && (on || !searched.has(cid))) {
+          searched.add(cid)
+          const path = findTranscript(PROJECTS_DIR, s.path, cid)
+          if (path) t = track(cid, path)
+        }
+        if (!t) continue
+        if (on) live.add(cid)
+        if (!on && t.scanned) continue
+        t.scanned = true
+        const metas: SubagentMeta[] = []
+        for (const { meta, path } of listSubagents(t.path)) {
+          metas.push(meta)
+          track('sub:' + meta.agentId, path)
+          if (on && !meta.finished) live.add('sub:' + meta.agentId)
+        }
+        subagents.set(cid, metas)
+      }
+    }
+    // Entering the watch catches up on what was written meanwhile; leaving it takes the last lines.
+    for (const key of live) if (!watched.has(key)) read(files.get(key)!)
+    for (const key of watched) if (!live.has(key)) read(files.get(key)!)
+    watched = live
+    watcher.set([...live].map((k) => files.get(k)!.path))
+  }
+
+  // A picked run holds until the focused workspace changes. `focusedWorkspaceId` is compared rather
+  // than hooked, because the source reports status and terminal changes through the same callback.
+  function snapshot(picked?: string): Snapshot {
+    const focused = source.focusedWorkspaceId()
+    if (focused !== lastFocused) {
+      lastFocused = focused
+      pickedRunId = null
+    }
+    return buildSnapshot({ ...world(), pickedRunId: picked ?? pickedRunId }, Date.now(), {
+      quietMin, cliFound: findCli(cliPath) !== null, sendSupported: SEND_MODE.supported, error: orchError ?? sessionsError
+    })
+  }
+
+  let lastKey = ''
+  let lastItem = ''
+  let lastPostAt = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  function publish(): void {
+    timer = null
+    const s = snapshot()
+    const item = statusBarItem(s)
+    const itemKey = JSON.stringify(item)
+    if (itemKey !== lastItem) {
+      lastItem = itemKey
+      orca.host.call('statusBar.update', { id: 'river', ...item }).catch((err: unknown) => {
+        lastItem = ''
+        orca.log(`statusBar.update: ${String(err)}`)
+      })
+    }
+    const { at: _at, ...rest } = s
+    const key = JSON.stringify(rest)
+    if (key === lastKey) return
+    if (key.length > POST_LIMIT) orca.log(`snapshot is ${key.length} bytes, over the ${POST_LIMIT} post limit`)
+    lastKey = key
+    lastPostAt = Date.now()
+    orca.panels.post('river.changed', s)
+  }
+
+  function schedule(): void {
+    if (timer) return
+    timer = setTimeout(publish, Math.max(0, lastPostAt + POST_GAP_MS - Date.now()))
+  }
+
+  function tick(): void {
+    try {
+      refresh()
+    } catch (err) {
+      orca.log(`refresh failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`)
+    }
+    schedule()
+  }
+
+  async function loadSettings(): Promise<void> {
+    const all = ((await orca.settings.get()) ?? {}) as { quietMinutes?: unknown; cliPath?: unknown }
+    if (typeof all.quietMinutes === 'number' && all.quietMinutes >= 1) quietMin = all.quietMinutes
+    cliPath = typeof all.cliPath === 'string' ? all.cliPath.trim() : ''
+  }
+
+  function find(runId: string, agentId: string): ActionTarget | null {
+    const run = snapshot(runId).run
+    const row = rows.runs.find((r) => r.id === runId)
+    const agent = run?.id === runId ? run.agents.find((a) => a.id === agentId) : undefined
+    if (!run || !row || !agent) return null
+    let transcriptPath: string | null = null
+    if (agent.kind === 'subagent') {
+      transcriptPath = files.get('sub:' + agent.id.slice(2))?.path ?? null
+    } else {
+      let newest: Transcript | null = null
+      for (const cid of (agent.orcaSessionId && sessions.get(agent.orcaSessionId)?.claudeSessionIds) || []) {
+        const t = files.get(cid)
+        if (t && (!newest || (t.summary.lastOutputAt ?? -Infinity) >= (newest.summary.lastOutputAt ?? -Infinity))) newest = t
+      }
+      transcriptPath = newest?.path ?? null
+    }
+    return { run, row, agent, transcriptPath }
+  }
+
+  const act = createActions({
+    cli: () => findCli(cliPath),
+    host: (method, params) => orca.host.call(method, params ?? {}),
+    find,
+    tailText
+  })
+
+  // The worker API carries no plugin key (spike j); `plugin list` names it, `local.agent-river`
+  // for a development folder.
+  async function pluginKey(cli: string): Promise<string | null> {
+    const { plugins } = (await runCli(cli, ['plugin', 'list'])) as { plugins: { pluginKey: string }[] }
+    return plugins.find((p) => p.pluginKey.endsWith('.agent-river'))?.pluginKey ?? null
+  }
+
+  const subs = [
+    orca.panels.handle('river.snapshot', () => snapshot()),
+    orca.panels.handle('river.pickRun', (input: unknown) => {
+      const runId = (input as { runId?: unknown } | null)?.runId
+      lastFocused = source.focusedWorkspaceId()
+      pickedRunId = typeof runId === 'string' ? runId : null
+      schedule()
+      return snapshot()
+    }),
+    orca.panels.handle('river.action', (input: unknown) => {
+      const r = input as Partial<ActionRequest> | null
+      if (!r || typeof r.action !== 'string' || typeof r.runId !== 'string' || typeof r.agentId !== 'string') {
+        return { ok: false, error: 'Malformed action request.' }
+      }
+      return act(r as ActionRequest)
+    }),
+    orca.commands.register('agentRiver.open', async () => {
+      const cli = findCli(cliPath)
+      if (!cli) throw new Error('Orca CLI not found. Set "Orca CLI path" in the plugin settings.')
+      const key = await pluginKey(cli)
+      if (!key) throw new Error('Agent River is not in `plugin list`.')
+      return runCli(cli, ['plugin', 'open', key, '--panel', 'river'])
+    }),
+    orca.settings.onDidChange(() => {
+      loadSettings().then(schedule, (err: unknown) => orca.log(`settings: ${String(err)}`))
+    })
+  ]
+
+  try {
+    await loadSettings()
+  } catch (err) {
+    orca.log(`settings: ${String(err)}`)
+  }
+  const started = Date.now()
+  tick()
+  orca.log(`first read: ${files.size} transcripts in ${Date.now() - started} ms`)
+  const interval = setInterval(tick, TICK_MS)
+
+  stop = () => {
+    clearInterval(interval)
+    if (timer) clearTimeout(timer)
+    for (const s of subs) s.dispose()
+    source.dispose()
+    watcher.close()
+    orch?.close()
+    sessionsDb?.close()
+  }
+}
+
+export function deactivate(): void {
+  stop?.()
+  stop = null
+}

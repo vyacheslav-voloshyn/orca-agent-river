@@ -262,6 +262,7 @@
       "id": "run_order",
       "objective": "Order export to CSV",
       "waitingCount": 1,
+      "workingCount": 3,
       "tokens": 1073000
     }
   ]
