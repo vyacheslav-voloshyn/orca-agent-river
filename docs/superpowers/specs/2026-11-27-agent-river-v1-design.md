@@ -200,7 +200,7 @@ is live. Updated with `statusBar.update`; tone `warning` while something needs t
 | Reply, coordinator idle | an inline text field; sends `orca orchestration send --to orca_session_id:<coordinator>`; it arrives as orchestration mail and wakes the chat |
 | Reply, permission prompt | "Open chat" only in v1. "Deny…" with a reason (`orca orchestration deny --dispatch <id> --prompt <approvalId> --reason …`) is off until a live permission prompt confirms the approval id (spike k). No Allow: `orchestration approve` is hidden and refused unless the user turns on "Let coordinators approve worker permission prompts" |
 | Reply, AskUserQuestion | "Open chat" only; the question is answered in the chat |
-| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option and `--from` = the run's coordinator handle, else `orca_session_id:<coordinator>` (spike g); with neither, Open chat. The request names the gate the user saw, and a gate that changed since the panel drew it is refused (designer's call: gates are treated as the user's decisions; the author has no gates in the current data, so this was not seen live) |
+| Resolve, decision gate | the gate's question and options inline; `orca orchestration gate-resolve` with the picked option and `--from` = the run's coordinator handle (spike g); a chat coordinator has none, and Orca refuses one named by `orca_session_id:`, so then Open chat. The request names the gate the user saw, and a gate that changed since the panel drew it is refused (designer's call: gates are treated as the user's decisions; seen live only in Task 20, on a chat-coordinated run) |
 
 The sender of `orchestration send` from the plugin worker: the CLI takes `--from`, falls back to
 `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal. Spike e settled
@@ -298,10 +298,11 @@ live; k stays degraded until a live permission prompt confirms it.
 - **g. `gate-resolve` from the worker: pass with the coordinator's handle.** No `--from`:
   `no_active_sender_terminal`. `--from plugin:agent-river`: `stable_pane_required`. `--from
   orca_session_id:<a chat in another run>`: `run_required`. `--from <the run's coordinator_handle>`:
-  resolved. The sender must be bound to the gate's run. Decision: Resolve passes `--from` = the
-  run's `coordinator_handle`, else `orca_session_id:<coordinator_orca_session_id>`; with neither
-  (null or stale coordinator), Resolve degrades to Open chat. Only the terminal form was tried:
-  `--from orca_session_id:<coordinator>` on a chat-coordinated run is unconfirmed. Gate `gate_f598245e48db` is left pending.
+  resolved. The sender must be bound to the gate's run. Task 20 tried a chat-coordinated run live:
+  `--from orca_session_id:<coordinator>` is refused with `session_caller_chat_not_declarable` (a
+  chat is identified only by the session id its own environment sends). Decision: Resolve passes
+  `--from` = the run's `coordinator_handle`; without one (a chat coordinator, or none), Resolve
+  degrades to Open chat. Gate `gate_f598245e48db` is left pending.
 - **h. "Coordinator open in Orca" signal: partial.** `agent_session_tabs` (`tab_id`, `session_id`,
   `position`) holds one row per open chat tab, `session_id` = Orca session id. When the first probe
   worker finished and Orca closed its chat, its row disappeared within one 2 s poll; a new chat
