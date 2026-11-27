@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-river",
+  "name": "Agent River",
+  "version": "0.1.0",
+  "description": "Every live orchestration run as a live tree of coordinator, workers and subagents, with status, current step and tokens.",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.277" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "river", "title": "Agent River", "icon": "activity", "entry": "panel/index.html" }],
+    "commands": [{ "id": "agentRiver.open", "title": "Agent River: Show panel" }],
+    "statusBarItems": [
+      { "id": "river", "text": "", "icon": "activity", "tone": "neutral", "tooltip": "Agent River", "command": "agentRiver.open" }
+    ],
+    "events": [{ "on": "agent.status.changed" }, { "on": "workspace.changed" }],
+    "settings": [
+      { "key": "quietMinutes", "title": "Quiet after (minutes)", "type": "integer", "default": 3, "minimum": 1, "maximum": 60 },
+      { "key": "cliPath", "title": "Orca CLI path (optional)", "type": "string", "default": "" }
+    ]
+  },
+  "capabilities": [
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "settings:own" }
+  ]
+}
