@@ -397,3 +397,78 @@ Decided during the build:
   is null when any family in the usage has no price, and is always labelled `est.`.
 - Read output renders `worker-read` messages and transcript tails as text, at most 64 KiB, within
   about 18 s (10 s of paging plus the last CLI call's 8 s timeout).
+
+## Ad-hoc runs from worktree lineage (2026-11-28)
+
+Status: proposed, waiting for the author's answer on the open points below.
+
+Agents started with `orca agent launch` or `worktree create --agent`, without orchestration, have no
+run row, and `agent_session_records` has no parent or launcher field. The only link between them is
+worktree lineage (`--parent-worktree`, the "N children" in Orca's sidebar). An ad-hoc run is a
+pseudo-run built from that lineage.
+
+**Source.** The host API does not carry the parent: `workspace.list` rows are `id, kind, name,
+project, projectId, path, branch, hostId, status` (`plugin-host-api-workspace-methods.ts:65-91` in
+stablyai/orca at 9625a5b0236), and `workspace.changed` carries only the focused workspace id. Orca
+stores lineage in its profile store (`worktreeLineageById`, `profile-save-domains.ts:13`, saved to
+`orca-data.json` / `profile-state.db`), which the plugin does not read. The supported route is the
+CLI: `orca worktree list --json` (runtime method `worktree.list`,
+`worktree-catalog-methods.ts:59-74`) returns each worktree with `parentWorktreeId`,
+`childWorktreeIds` and `lineage` (`runtime-worktree-contracts.ts:214-222`), projected from the
+stored lineage by `projectResolvedWorktreeLineage` (`resolved-worktree-lineage.ts:105-153`).
+`lineage` carries `origin`, `orchestrationRunId`, `taskId` and `createdByTerminalHandle`
+(`lineage-types.ts:38-50`); `createdByTerminalHandle` is set only when the creating terminal was
+resolved (`runtime-worktree-lineage-resolution.ts:251-253`). Checked live on 2026-11-28: 38 rows in
+146 ms, also with an empty environment (`env -i`); row `id` equals `location.workspaceId` of
+`agent_session_records` for every live chat; `brainstorm-v1 -> agent-river-v1 -> ar11-*` reads back
+as recorded, the `ar11-*` rows with `origin: orchestration` and `orchestrationRunId`.
+
+This is the first CLI call used for reading data. It runs at start, every 30 s, and when a chat
+appears whose `workspaceId` the last listing does not have (at most once per 5 s); 150 ms each. On
+an error the last listing stays and the worker logs it; a `truncated` listing is used as it is.
+Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents (`workspaceLineage`)
+and parents in another Orca store (`crossStoreParent`) are left out.
+
+**Members.** A member is a Claude chat session (`agent_session_records`) whose chat is open (a row
+in `agent_session_tabs`) and which no read run uses as its coordinator or as a dispatch assignee.
+Terminal agents have no session record and are left out.
+
+**Dedup against orchestration runs.** A worktree is cut out of the lineage when its `lineage` names
+an `orchestrationRunId`, or when it holds the assignee session of a dispatch in a read run. A cut
+worktree's sessions are never members, and lineage edges through it are not followed: its
+children start their own trees. The coordinator's worktree is not cut; the coordinator session is
+excluded as a session, so another chat in the same worktree can still be a member. Every session
+therefore sits in at most one run or pseudo-run.
+
+**Tree.** Walk up `parentWorktreeId` from each member's worktree through worktrees that are not cut;
+the highest worktree on that path holding a member is the top. One pseudo-run per top that has at
+least one member below it. Root: in the top worktree, the session named by a child's
+`createdByTerminalHandle` (`orca_session_id:<id>`) when there is one, else the open session with the
+oldest transcript. Other sessions in the top worktree cannot be linked and are left out. Every
+member in a descendant worktree is a branch under the root session of the nearest ancestor
+worktree holding a member (chosen the same way); a worktree without members in between is skipped.
+Subagents nest under their session as in runs.
+
+**Liveness.** A pseudo-run is live while its root and at least one branch are members (chat open),
+and some member is `working`, `blocked` or `waiting` in Orca or wrote its transcript in the last
+60 min. So idle chats left open do not keep it in the dropdown.
+
+**Status.** The run rules, with the session in the worker's place: Needs you for Orca `blocked` or
+`waiting`; Blocked ("Waiting for N sessions") when idle while a descendant is live; Done when idle
+with nothing live below; Quiet and Working from the transcript as now. No tasks, gates or
+questions.
+
+**Ids and view.** Run id `adhoc:<top worktree id>`, stable while the top worktree exists. Agent ids
+`o:<orcaSessionId>` with kind `session`; subagents keep `s:<agentId>`. Name: the worktree's
+`displayName`, else the session title. Run title: the root's name. `RunView` and `RunSummary` carry
+`adhoc: true`; the dropdown shows an `ad-hoc` mark after the title. Totals, model split, Timeline
+and the status bar count pseudo-runs like runs.
+
+**Actions.** Open chat (`workspace.open` with the session's workspace) and Read output (transcript
+tail). No Open worktree, Stop, Retry, Merge, Review diff, Resolve or Deny. Send/Reply through
+`orchestration send --to orca_session_id:<id> --from plugin:agent-river` works for any chat
+(spike e) but is not offered unless the author asks for it.
+
+**Live check, 2026-11-28.** Under these rules the chain gives one pseudo-run: root `30dc69e9`
+(brainstorm-v1), branch `e161828c` (agent-river-v1). The coordinator `e449f9b5` stays in
+`run_ce879f4d1906`, and the `ar11-*` worktrees are cut.
