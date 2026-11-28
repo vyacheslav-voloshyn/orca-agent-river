@@ -9,6 +9,7 @@ Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. T
 - **Header:** the run's objective as a dropdown of live runs (runs that need you first), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
 - **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
 - **Timeline tab:** each agent's run time on a shared time axis.
+- **Theme:** the panel takes its surfaces, borders, text, radius and fonts from Orca's theme variables and follows a dark/light switch in place. Status colours (`Needs you` saffron, `Working` cyan and the rest) are the plugin's own, with darker variants in light mode. All colours are `--ar-*` tokens in `panel/style.css`.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
 A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
@@ -74,7 +75,7 @@ When a database cannot be read or lacks a column, the panel shows a banner inste
 npm test
 ```
 
-Runs `node --test` over `src/**/*.test.ts` and `panel/**/*.test.js`. Node 24 runs the TypeScript directly by type stripping; there is no build step and no runtime dependency. `dev/preview.html` renders the panel with a fake `window.orca` and the snapshots in `dev/fixtures/`.
+Runs `node --test` over `src/**/*.test.ts` and `panel/**/*.test.js`. Node 24 runs the TypeScript directly by type stripping; there is no build step and no runtime dependency. `dev/preview.html` renders the panel with a fake `window.orca` and the snapshots in `dev/fixtures/` (`?fixture=flow-asks`). `?width=` sets the panel width; `?theme=dark|light|none`, or the buttons beside the panel, set Orca's dark or light theme variables or none, which shows the plugin's fallback palette. Serve the folder over HTTP, for example `python3 -m http.server`, because the fixtures are fetched.
 
 ## Repository
 

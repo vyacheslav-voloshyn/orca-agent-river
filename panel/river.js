@@ -10,7 +10,12 @@ const FIRST_TOP = 6
 const FULL_SHALLOW = 72 // depth 0 and 1
 const FULL_DEEP = 68
 const COMPACT = 32
-const ASK = 80
+// A Needs-you card replaces the step and meta lines (32 px) with its ask, meta line and buttons
+// (100 px with a two-line ask), and pads 4 px more at the bottom. A one-line ask is 20 px less,
+// so the panel passes each card's measured height and this is the fallback.
+const ASK = 72
+// Space under a measured card, the same as under a plain depth 0 or 1 row (72 - 67).
+const CARD_GAP = 5
 const BOTTOM = 10
 
 const TOKEN_PX = 0.05 // px per thousand tokens
@@ -59,15 +64,18 @@ function fitBundle(widths, room) {
 
 /**
  * @param {AgentView[]} agents depth-first pre-order
- * @param {{ collapseDone: boolean, focusId: string | null, filter: string | null }} opts
+ * @param {{ collapseDone: boolean, focusId: string | null, filter: string | null, cardHeights?: Record<string, number> }} opts
+ * `cardHeights`: measured border-box height of each Needs-you card by agent id.
  */
-export function layoutFlow(agents, { collapseDone, focusId, filter }) {
+export function layoutFlow(agents, { collapseDone, focusId, filter, cardHeights = {} }) {
   const rows = []
   let y = FIRST_TOP
   for (const a of agents) {
     const compact = collapseDone && a.status === 'done' && a.id !== focusId && filter !== 'done'
     rows.push({ id: a.id, top: y, ly: y + 15, x: rowX(a.depth), compact })
-    y += compact ? COMPACT : (a.depth <= 1 ? FULL_SHALLOW : FULL_DEEP) + (a.status === 'needs' ? ASK : 0)
+    const full = a.depth <= 1 ? FULL_SHALLOW : FULL_DEEP
+    const card = a.status === 'needs' ? cardHeights[a.id] : undefined
+    y += compact ? COMPACT : card > 0 ? card + CARD_GAP : full + (a.status === 'needs' ? ASK : 0)
   }
   const height = y + BOTTOM
   const root = agents.find((a) => a.depth === 0)

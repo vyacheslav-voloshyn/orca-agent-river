@@ -9,11 +9,67 @@
 <link rel="stylesheet" href="../panel/timeline.css">
 <style>
   /* The sidebar is 320 to 420 px wide; ?width= picks one. */
-  #app{width:var(--w,380px);border-right:1px solid #1E252D}
+  #app{width:var(--w,380px);border-right:1px solid var(--ar-border)}
+  /* Orca's panel shell sets this rule next to its tokens. */
+  :where(html.light){color-scheme:light}:where(html.dark){color-scheme:dark}
+  .themes{position:fixed;top:8px;left:calc(var(--w,380px) + 12px);display:flex;gap:4px;font:12px var(--ar-font-sans)}
+  .themes button{height:24px;padding:0 8px;border:1px solid var(--ar-input);border-radius:var(--ar-radius-sm);background:transparent;color:var(--ar-muted-fg)}
+  .themes button[aria-pressed="true"]{background:var(--ar-fill);color:var(--ar-fg-strong)}
 </style>
+<!-- Filled like Orca's shell fills its token <style>: the --orca-* variables of the active theme. -->
+<style id="orca-tokens"></style>
 </head>
 <body>
 <div id="app"></div>
+<div class="themes" role="group" aria-label="Preview theme">
+  <button type="button" data-theme="dark">Dark</button>
+  <button type="button" data-theme="light">Light</button>
+  <button type="button" data-theme="none">No Orca variables</button>
+</div>
+<script>
+  // Orca's own values from src/renderer/src/assets/main.css (stablyai/orca): `.dark` and `:root`.
+  // ?theme=dark|light|none picks one at load; `none` has no class and no variables, so the
+  // panel shows its fallbacks. The buttons switch in place, as Orca's `theme` event does.
+  (() => {
+    const FONTS = {
+      'font-sans': "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      'font-mono': "'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono', monospace",
+      radius: '0.625rem',
+    }
+    const THEMES = {
+      dark: {
+        background: '#0a0a0a', foreground: '#f0f0f0', card: '#171717', 'card-foreground': '#f0f0f0',
+        popover: '#171717', 'popover-foreground': '#f0f0f0', primary: '#e5e5e5', 'primary-foreground': '#171717',
+        secondary: '#262626', 'secondary-foreground': '#f0f0f0', muted: '#262626', 'muted-foreground': '#acacac',
+        accent: '#404040', 'accent-foreground': '#f0f0f0', destructive: '#ff6568', 'destructive-foreground': '#450a0a',
+        border: 'rgb(255 255 255 / 0.07)', input: 'rgb(255 255 255 / 0.15)', ring: '#737373', ...FONTS,
+      },
+      light: {
+        background: '#fff', foreground: '#0a0a0a', card: '#fff', 'card-foreground': '#0a0a0a',
+        popover: '#fff', 'popover-foreground': '#0a0a0a', primary: '#171717', 'primary-foreground': '#fafafa',
+        secondary: '#f5f5f5', 'secondary-foreground': '#171717', muted: '#f5f5f5', 'muted-foreground': '#696969',
+        accent: '#f5f5f5', 'accent-foreground': '#171717', destructive: '#e40014', 'destructive-foreground': '#fff',
+        border: '#e5e5e5', input: '#e5e5e5', ring: '#a1a1a1', ...FONTS,
+      },
+    }
+    const apply = (name) => {
+      const tokens = THEMES[name]
+      document.documentElement.classList.remove('light', 'dark')
+      if (tokens) document.documentElement.classList.add(name)
+      document.getElementById('orca-tokens').textContent = tokens
+        ? ':root{' + Object.entries(tokens).map(([k, v]) => '--orca-' + k + ':' + v).join(';') + '}'
+        : ''
+      for (const b of document.querySelectorAll('.themes button')) b.setAttribute('aria-pressed', String(b.dataset.theme === name))
+    }
+    const initial = new URLSearchParams(location.search).get('theme')
+    apply(THEMES[initial] || initial === 'none' ? initial : 'dark')
+    document.querySelector('.themes').addEventListener('click', (e) => {
+      const name = e.target.closest('button')?.dataset.theme
+      if (name) apply(name)
+    })
+    window.previewTheme = apply
+  })()
+</script>
 <script>
   // A fake window.orca: plugin.request answers from dev/fixtures/<name>.json (?fixture=flow).
   // Fixture times are fixed epochs, so every time field is shifted by Date.now() - snapshot.at.
