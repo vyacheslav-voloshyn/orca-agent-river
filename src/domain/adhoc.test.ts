@@ -128,3 +128,11 @@ test('a run that is not live frees its sessions and worktrees: its coordinator r
   assert.deepEqual(shape(w, new Set()), [{ id: 'adhoc:r::/w/top', title: 'top', members: [['coord', null], ['wk', 'coord'], ['k', 'coord']] }])
   assert.deepEqual(shape(w), [])
 })
+
+test('a chat without a Claude session id is no member, and not the root its lineage names', () => {
+  const w = world(
+    [wt('top', null), wt('child', 'top', { createdBy: 'x' }), wt('other', 'top')],
+    [chat('x', 'top', 0, { claudeSessionIds: [] }), chat('a', 'top', 1), chat('b', 'child', 2), chat('c', 'other', 3, { claudeSessionIds: [] })]
+  )
+  assert.deepEqual(shape(w), [{ id: 'adhoc:r::/w/top', title: 'top', members: [['a', null], ['b', 'a']] }])
+})

@@ -460,7 +460,9 @@ Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents 
 and parents in another Orca store (`crossStoreParent`) are left out.
 
 **Members.** A member is a Claude chat session (`agent_session_records`) whose chat is open (a row
-in `agent_session_tabs`) and which no live run uses as its coordinator or as a dispatch assignee.
+in `agent_session_tabs`), which has at least one Claude session id (a chat of another provider, or
+one not recorded yet, has no transcript or state and would keep its parent Blocked), and which no
+live run uses as its coordinator or as a dispatch assignee.
 Chats only in this version: a terminal agent has no session record, so the plugin has no Orca
 session id, no open-tab signal and no worktree for it from its databases; terminal agents are left
 out.

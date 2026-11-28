@@ -1,7 +1,7 @@
 import type { SessionInfo, World, WorktreeRow } from './types.ts'
 
 // Chats started without orchestration are linked only through worktree lineage. A member is an
-// open chat that no live run uses as coordinator or assignee, in a worktree that is not cut. A
+// open Claude chat that no live run uses as coordinator or assignee, in a worktree that is not cut. A
 // worktree is cut when its lineage names a live run or it holds a live run's assignee, so no
 // session is shown in a run and an ad-hoc run at once; the coordinator's worktree is kept, and
 // only the coordinator session is excluded. A run that is not live is not shown, so its sessions
@@ -39,7 +39,9 @@ export function adhocRuns(
   const membersIn = new Map<string, SessionInfo[]>()
   for (const s of world.sessions.values()) {
     const ws = s.workspaceId
-    if (!s.open || ws === null || inRuns.has(s.orcaSessionId) || !worktrees.has(ws) || cut.has(ws)) continue
+    // A chat with no Claude session id (another provider, or not recorded yet) has no transcript and
+    // no Orca state to read, so it would hold its parent Blocked for good.
+    if (!s.open || s.claudeSessionIds.length === 0 || ws === null || inRuns.has(s.orcaSessionId) || !worktrees.has(ws) || cut.has(ws)) continue
     membersIn.set(ws, [...(membersIn.get(ws) ?? []), s])
   }
   for (const list of membersIn.values()) list.sort(byCreated)
