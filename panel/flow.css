@@ -102,7 +102,7 @@
 .flow .dockempty{margin:2px 4px;font-size:12px;line-height:20px;color:var(--ar-muted-fg)}
 .flow .dock .acts{position:static;height:24px;opacity:1;pointer-events:auto}
 .flow .dock .acts.confirm{max-width:100%}
-.flow .dockacts{display:flex;padding-left:34px}
+.flow .dockacts{flex:none;display:flex;padding:0 10px 8px 46px}
 @media (hover:hover) and (pointer:fine){.flow button.dline:hover{background:var(--ar-hover)}}
 
 @media (prefers-reduced-motion: reduce){

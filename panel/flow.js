@@ -8,8 +8,10 @@ import { ACTION_ICONS, STATUS_ICONS, COLLAPSE, CHEVRON_DOWN } from './icons.js'
 const ORDER = ['needs', 'working', 'quiet', 'blocked', 'done', 'failed']
 const REPLY_ICON = { d: 'M20 18v-2a4 4 0 0 0-4-4H4m5 5-5-5 5-5' }
 const NO_CLI = 'Set the Orca CLI path in Agent River settings'
-// Below this much room under the tree (a header and about five lines) the dock folds to its header.
-const DOCK_MIN = 124
+// Below this much room under the tree (header, four list lines, action row) the dock folds to its header.
+const DOCK_MIN = 150
+// An open Read output block hangs below its row (flow.css `.output`: 180 px high, 4 px over the row).
+const OUTPUT_ROOM = 184
 // A new output time of the selected agent asks for its steps again at most this often.
 const STEPS_GAP_MS = 2000
 
@@ -246,6 +248,8 @@ export function Flow({ snap, now, act, loadSteps }) {
     if (key === 'output') {
       if (outputs[a.id]) return closeOutput(a.id)
       setOutputs((o) => ({ ...o, [a.id]: { text: null } }))
+      // The block opens under its row in the tree, which an unfolded dock would cover.
+      setDockOpen(false)
     }
     const res = await call(a.id + ':' + key, { action: def.action, agentId: a.id })
     // A block closed while the read ran stays closed.
@@ -267,7 +271,12 @@ export function Flow({ snap, now, act, loadSteps }) {
 
   const lakeColor = root ? STATUS[root.status].color : STATUS.working.color
 
-  const cramped = room !== null && room - layout.height < DOCK_MIN
+  // The tree's box also holds an open output block that hangs past the last rows.
+  let treeHeight = layout.height
+  agents.forEach((a, i) => {
+    if (outputs[a.id]) treeHeight = Math.max(treeHeight, (i + 1 < agents.length ? layout.rows[i + 1].top : layout.height) + OUTPUT_ROOM)
+  })
+  const cramped = room !== null && room - treeHeight < DOCK_MIN
 
   return html`<div class="flow" ref=${flowRef}>
     <div class="flowbar" ref=${barRef}>
@@ -291,7 +300,7 @@ export function Flow({ snap, now, act, loadSteps }) {
     </div>
 
     <div class=${'scroll flowscroll' + (cramped ? '' : ' fit')}>
-      <div class="tree" ref=${treeRef} role="list" aria-label="Agents" style=${'height:' + layout.height + 'px'}>
+      <div class="tree" ref=${treeRef} role="list" aria-label="Agents" style=${'height:' + treeHeight + 'px'}>
         <svg class="river" width="100%" height=${layout.height} aria-hidden="true">
           ${agents.map((a) => {
             const b = bandOf.get(a.id)
@@ -384,6 +393,11 @@ const EVENT = {
 // unfolded by the user over the tree's lower part. `onToggle` is null while the dock has room.
 function Dock({ run, agent, steps, now, folded, over, onToggle, onPick, children }) {
   const activity = run.activity ?? []
+  // Steps are newest last: a list taller than the dock shows its newest end.
+  const bodyRef = useRef(null)
+  useLayoutEffect(() => {
+    if (agent && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+  }, [agent && agent.id, steps, folded])
   const cls = 'dock' + (folded ? ' folded' : '') + (over ? ' over' : '')
   const toggle = onToggle && html`<button type="button" class="qa docktoggle" aria-expanded=${folded ? 'false' : 'true'}
     aria-label=${folded ? 'Show details' : 'Hide details'} title=${folded ? 'Show details' : 'Hide details'} onClick=${onToggle}>
@@ -398,7 +412,7 @@ function Dock({ run, agent, steps, now, folded, over, onToggle, onPick, children
         ${folded && activity[0] && html`<span class="dsub">${ago(now - activity[0].at)} ago</span>`}
         ${toggle}
       </div>
-      ${!folded && html`<div class="dockbody">
+      ${!folded && html`<div class="scroll dockbody">
         ${activity.length === 0
           ? html`<p class="dockempty">No activity yet.</p>`
           : html`<ol class="docklist">${activity.map((e, i) => {
@@ -421,7 +435,7 @@ function Dock({ run, agent, steps, now, folded, over, onToggle, onPick, children
       <span class="num dsub">${agent.model ? agent.model.toLowerCase() + ' · ' : ''}${fmtK(agent.tokens)}</span>
       ${toggle}
     </div>
-    ${!folded && html`<div class="dockbody">
+    ${!folded && html`<div class="scroll dockbody" ref=${bodyRef}>
       ${!agent.transcript
         ? html`<p class="dockempty">no transcript</p>`
         : steps === null
@@ -437,8 +451,8 @@ function Dock({ run, agent, steps, now, folded, over, onToggle, onPick, children
                     : st.kind === 'tool' ? html`<b>${st.text}</b>` : st.text}</span>
                 </li>`
               })}</ol>`}
-      <div class="dockacts">${children}</div>
     </div>`}
+    ${!folded && html`<div class="dockacts">${children}</div>`}
   </section>`
 }
 

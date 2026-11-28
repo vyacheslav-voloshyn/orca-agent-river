@@ -62,11 +62,17 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   `<server> <tool>`. An error step is the result's first line, without Claude Code's
   `<tool_use_error>` tags, marked `error`. The panel asks at once on a selection change and throttles
   only the asks a new `lastOutputAt` triggers (one immediately, then at most one per 2 s, trailing).
-  An agent without a transcript is not asked for. A 64 KiB tail can hold few steps when an agent's
-  last tool results are large; the dock then shows fewer, or `No recent steps.`
+  An agent without a transcript is not asked for. A 64 KiB tail holds few steps, because tool
+  results and thinking fill most of a transcript's bytes: over the 40 newest local transcripts it
+  gave 3 or 4 steps for most (0 to 2 for nine, 5 for two), where 256 KiB gave 8 for 26 of them. The
+  dock then shows fewer, or `No recent steps.`
 - Gate times are read only when `decision_gates` has `created_at` and `resolved_at`; without them the
   table still reads and the feed has no gate events. A timed-out gate adds only its opening.
 - "went quiet" is `lastOutputAt + quietMinutes` of the agent's own transcript; an agent kept Quiet
   by a subagent's later output, or a coordinator with no transcript, gets no such event.
 - A feed line names its agent; clicking it selects that agent (not the coordinator).
+- The minimum room is about 150 px: the header, four list lines and the action row. The action row
+  stays below the scrolling list, and the step list opens scrolled to its newest end.
+- An open Read output block counts as part of the tree's height, so opening one on a low row can
+  fold the dock. Opening one from an unfolded dock folds it, since the block shows under its row.
 - Unfolded over the tree, the dock is at most 70 % of the Flow tab high and scrolls inside.
