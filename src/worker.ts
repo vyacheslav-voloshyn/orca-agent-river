@@ -12,7 +12,7 @@ import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
 import { openOrchestration } from './sources/orchestration.ts'
 import type { OrchestrationReader } from './sources/orchestration.ts'
-import { readWorktrees } from './sources/lineage.ts'
+import { lineageWait, readWorktrees } from './sources/lineage.ts'
 import { findTranscript, openSessions } from './sources/sessions.ts'
 import type { SessionsReader } from './sources/sessions.ts'
 import { JsonlTail, listSubagents, tailText, TranscriptWatcher } from './sources/transcripts.ts'
@@ -24,10 +24,6 @@ const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
-// Lineage changes only when a worktree is created or moved, so it is listed slowly, and sooner when
-// an open chat sits in a worktree the last listing does not have.
-const LINEAGE_MS = 30_000
-const LINEAGE_SOON_MS = 5_000
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
 type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
@@ -53,6 +49,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let worktrees: WorktreeRow[] = []
   let worktreesAt = -Infinity
   let worktreesReading = false
+  let worktreesAnswered = new Set<string>()
+  let worktreesFailed = false
   let pickedRunId: string | null = null
   let lastFocused: string | null = null
   let quietMin = 3
@@ -242,23 +240,29 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   // Without a CLI there is no lineage and so no ad-hoc runs; a failed listing keeps the last one.
+  // The open worktrees are taken when the listing is asked for, so a worktree created during the call
+  // is not counted as answered.
   function refreshWorktrees(now: number): void {
     const cli = findCli(cliPath)
     if (!cli || worktreesReading) return
-    const known = new Set(worktrees.map((w) => w.id))
-    const unknown = [...sessions.values()].some((s) => s.open && s.workspaceId?.includes('::') && !known.has(s.workspaceId))
-    if (now - worktreesAt < (unknown ? LINEAGE_SOON_MS : LINEAGE_MS)) return
+    const openIds = [...sessions.values()].flatMap((s) => (s.open && s.workspaceId?.includes('::') ? [s.workspaceId] : []))
+    if (now - worktreesAt < lineageWait(openIds, worktreesAnswered, worktreesFailed)) return
     worktreesAt = now
     worktreesReading = true
     readWorktrees(cli).then(
       ({ rows: listed, truncated }) => {
         if (truncated) orca.log(`worktree list is truncated at ${listed.length} rows`)
+        worktreesFailed = false
+        worktreesAnswered = new Set([...openIds, ...listed.map((w) => w.id)])
         if (JSON.stringify(listed) !== JSON.stringify(worktrees)) {
           worktrees = listed
           schedule()
         }
       },
-      (err: unknown) => orca.log(`worktree list: ${messageOf(err)}`)
+      (err: unknown) => {
+        worktreesFailed = true
+        orca.log(`worktree list: ${messageOf(err)}`)
+      }
     ).finally(() => { worktreesReading = false })
   }
 

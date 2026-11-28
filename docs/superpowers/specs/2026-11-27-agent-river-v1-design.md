@@ -454,8 +454,10 @@ as recorded, the `ar11-*` rows with `origin: orchestration` and `orchestrationRu
 
 This is the only CLI call used for reading data; the plugin still reads no other file under
 `~/.config/orca`. It runs at start, every 30 s, and when a chat
-appears whose `workspaceId` the last listing does not have (at most once per 5 s); 150 ms each. On
-an error the last listing stays and the worker logs it; a `truncated` listing is used as it is.
+appears whose `workspaceId` the last good listing was not asked about (at most once per 5 s); 150 ms
+each. A worktree that listing lacked (deleted, its tab still open) waits for the 30 s pace, so it
+does not keep the CLI running every 5 s (`lineageWait` in `src/sources/lineage.ts`). On an error the
+last listing stays, the worker logs it and keeps the 30 s pace until a listing succeeds; a `truncated` listing is used as it is.
 Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents (`workspaceLineage`)
 and parents in another Orca store (`crossStoreParent`) are left out.
 

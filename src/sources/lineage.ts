@@ -7,6 +7,21 @@ import { runCli } from '../cli.ts'
 // Its default limit is 200 rows.
 const LIMIT = 10_000
 
+// Lineage changes only when a worktree is created or moved, so it is listed slowly, and sooner when
+// an open chat sits in a worktree the last good listing did not answer for. A worktree the listing
+// lacked (deleted, its tab still open) counts as answered, so it does not keep the fast pace. After
+// a failed listing the slow pace holds until one succeeds.
+export const LINEAGE_MS = 30_000
+export const LINEAGE_SOON_MS = 5_000
+
+// Time from the last listing to the next. `answered`: the worktrees the last good listing returned,
+// and those open chats sat in when it was asked for.
+export function lineageWait(openWorktreeIds: Iterable<string>, answered: ReadonlySet<string>, failed: boolean): number {
+  if (failed) return LINEAGE_MS
+  for (const id of openWorktreeIds) if (!answered.has(id)) return LINEAGE_SOON_MS
+  return LINEAGE_MS
+}
+
 type ListedWorktree = {
   id?: unknown; displayName?: unknown; parentWorktreeId?: unknown
   lineage?: { orchestrationRunId?: unknown; createdByTerminalHandle?: unknown } | null

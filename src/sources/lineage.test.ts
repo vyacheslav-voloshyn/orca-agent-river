@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseWorktreeList } from './lineage.ts'
+import { LINEAGE_MS, LINEAGE_SOON_MS, lineageWait, parseWorktreeList } from './lineage.ts'
 
 // Trimmed from a live `orca worktree list --json` result on 2026-11-28.
 const LIVE = {
@@ -42,4 +42,13 @@ test('a terminal handle is no creating session; rows without an id are dropped',
 test('an unexpected answer reads as no worktrees', () => {
   assert.deepEqual(parseWorktreeList(null), { rows: [], truncated: false })
   assert.deepEqual(parseWorktreeList({ worktrees: 'x' }), { rows: [], truncated: false })
+})
+
+test('lineageWait: soon for a worktree the last listing did not answer for; slow for one it lacked, and after a failure', () => {
+  const answered = new Set(['r::/w/a', 'r::/w/deleted'])
+  assert.equal(lineageWait(['r::/w/a'], answered, false), LINEAGE_MS)
+  assert.equal(lineageWait(['r::/w/a', 'r::/w/new'], answered, false), LINEAGE_SOON_MS)
+  // A deleted worktree with its tab still open was asked about and lacked: no fast pace for it.
+  assert.equal(lineageWait(['r::/w/deleted'], answered, false), LINEAGE_MS)
+  assert.equal(lineageWait(['r::/w/new'], answered, true), LINEAGE_MS)
 })
