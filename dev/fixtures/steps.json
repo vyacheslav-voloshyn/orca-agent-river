@@ -118,6 +118,33 @@
         "kind": "error",
         "text": "Stopped: blocked on ui-export-button"
       }
+    ],
+    "c:run_order": [
+      {
+        "at": 1795794120000,
+        "kind": "tool",
+        "text": "Agent docs"
+      },
+      {
+        "at": 1795794480000,
+        "kind": "text",
+        "text": "docs is done; merging it before the e2e retry."
+      },
+      {
+        "at": 1795794500000,
+        "kind": "tool",
+        "text": "Bash git merge --no-ff ar/docs"
+      },
+      {
+        "at": 1795794900000,
+        "kind": "tool",
+        "text": "Bash orca orchestration check --json"
+      },
+      {
+        "at": 1795795140000,
+        "kind": "text",
+        "text": "Merging docs into the run branch."
+      }
     ]
   }
 }

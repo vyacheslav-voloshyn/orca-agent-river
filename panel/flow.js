@@ -224,7 +224,8 @@ export function Flow({ snap, now, act, loadSteps }) {
   useEffect(() => setDockOpen(false), [focusId])
 
   const layout = useMemo(() => layoutFlow(agents, { collapseDone, focusId, filter, cardHeights }), [agents, collapseDone, focusId, filter, cardHeights])
-  const branch = useMemo(() => branchOf(agents, focusId), [agents, focusId])
+  // The top row's branch is the whole run: selecting it dims nothing.
+  const branch = useMemo(() => (agents.find((a) => a.id === focusId)?.depth === 0 ? null : branchOf(agents, focusId)), [agents, focusId])
   const bandOf = new Map(layout.bands.map((b) => [b.id, b]))
   const root = agents.find((a) => a.depth === 0)
   const coordinatorId = root ? root.id : 'c:' + run.id
@@ -329,8 +330,8 @@ export function Flow({ snap, now, act, loadSteps }) {
           const cls = 'row' + (focused ? ' pinned' : '') + (needs ? ' card' : '') + (row.compact ? ' compact' : '') + (focused && !needs ? ' focused' : '') + (output || confirm ? ' raised' : '')
           return html`<div key=${a.id} data-id=${a.id} class=${cls} role="listitem" onMouseEnter=${() => setHover(a.id)} onMouseLeave=${() => setHover(null)}
             style=${'transform:translate(' + boxLeft + 'px,' + row.top + 'px);width:calc(100% - ' + (boxLeft + 2) + 'px);animation-delay:' + (220 + i * 40) + 'ms;opacity:' + (dimmed(a) ? 0.3 : 1)}>
-            <button type="button" class="head" aria-pressed=${focused ? 'true' : 'false'} title=${a.depth === 0 || focused ? 'Show all agents' : 'Focus this branch'}
-              onClick=${() => setFocus(a.depth === 0 || focused ? null : a.id)} style=${focused ? 'padding-right:' + (keys.length * 24 + 4) + 'px' : ''}>
+            <button type="button" class="head" aria-pressed=${focused ? 'true' : 'false'} title=${focused ? 'Show all agents' : 'Focus this branch'}
+              onClick=${() => setFocus(focused ? null : a.id)} style=${focused ? 'padding-right:' + (keys.length * 24 + 4) + 'px' : ''}>
               <span class="sicon" style=${'color:' + STATUS[a.status].color} aria-hidden="true"><${StatusIcon} status=${a.status} /></span>
               <span class=${'name' + (a.depth === 0 ? ' root' : '') + (ended(a) ? ' ended' : '')}>${a.name}</span>
               ${row.compact && html`<span class="num trail brief">${fmtK(a.tokens)}${span(a, now) != null ? ' · ' + clock(span(a, now)) : ''}</span>`}
@@ -370,7 +371,7 @@ export function Flow({ snap, now, act, loadSteps }) {
 
     <${Dock} run=${run} agent=${selected} steps=${steps} now=${now} folded=${cramped && !dockOpen} over=${cramped && dockOpen}
       onToggle=${cramped ? () => setDockOpen(!dockOpen) : null}
-      onPick=${(id) => { const a = agents.find((x) => x.id === id); if (a && a.depth > 0) setFocus(id) }}>
+      onPick=${(id) => { if (ids.has(id)) setFocus(id) }}>
       ${selected && html`<${Acts} a=${selected} snap=${snap} busy=${busy} open=${!!outputs[selected.id]} confirm=${confirmId === selected.id}
         onPress=${press} onStop=${stop} onCancel=${() => setConfirming(null)} />`}
     </${Dock}>
