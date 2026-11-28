@@ -107,8 +107,9 @@ export type Snapshot = {
 // Panel <-> worker bridge.
 // plugin.request names: 'river.snapshot' (null) -> Snapshot; 'river.pickRun' ({ runId }) -> Snapshot;
 // 'river.action' (ActionRequest) -> ActionResult;
-// 'river.agentSteps' ({ runId, agentId }) -> { steps: Step[] }: the agent's last steps from the last
-// 64 KiB of its own transcript only; empty without a transcript or for an unknown agent.
+// 'river.agentSteps' ({ runId, agentId }) -> { steps: Step[] }: the agent's last steps from the end of
+// its own transcript only, read in windows of 64, 128, then 256 KiB until 8 steps are found; empty
+// without a transcript or for an unknown agent.
 // panels.post name: 'river.changed', payload Snapshot.
 export type ActionName = 'openChat' | 'openWorktree' | 'readOutput' | 'stop' | 'retry' | 'merge' | 'reviewDiff' | 'reply' | 'deny' | 'resolveGate'
 export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string; gateId?: string }

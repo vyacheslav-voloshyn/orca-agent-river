@@ -148,6 +148,9 @@ export function rateKPerMin(s: TranscriptSummary, now: number): number {
 }
 
 const STEP_LIMIT = 8
+// Tool results and thinking fill most of a transcript's bytes, so a small tail can hold only a few
+// steps: the window grows until it holds STEP_LIMIT steps or reaches the last size.
+export const STEP_WINDOWS = [64 * 1024, 128 * 1024, 256 * 1024]
 
 // Text of a tool result: a string, or text blocks. Claude Code wraps a refused call's message in
 // `<tool_use_error>`.
@@ -182,4 +185,14 @@ export function recentSteps(lines: string[], limit = STEP_LIMIT): Step[] {
     }
   }
   return steps.slice(-limit)
+}
+
+// The last steps from the end of one transcript, read through `tail(maxBytes)` with growing windows.
+export function stepsFromTail(tail: (maxBytes: number) => string, windows = STEP_WINDOWS): Step[] {
+  let steps: Step[] = []
+  for (const bytes of windows) {
+    steps = recentSteps(tail(bytes).split('\n'))
+    if (steps.length >= STEP_LIMIT) break
+  }
+  return steps
 }

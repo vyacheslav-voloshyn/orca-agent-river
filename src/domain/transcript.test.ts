@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEntry, emptySummary, parseLine, rateKPerMin, recentSteps } from './transcript.ts'
+import { applyEntry, emptySummary, parseLine, rateKPerMin, recentSteps, stepsFromTail } from './transcript.ts'
 import type { TranscriptSummary } from './types.ts'
 
 const T0 = Date.parse('2026-11-27T10:00:00.000Z')
@@ -196,4 +196,20 @@ test('recentSteps keeps the last steps and skips broken or untimed lines', () =>
   assert.equal(steps[0].text, 'step 4')
   assert.equal(steps.at(-1)!.text, 'step 11')
   assert.deepEqual(recentSteps([]), [])
+})
+
+test('stepsFromTail widens the window until it holds 8 steps, up to the last size', () => {
+  const step = (i: number) => assistant({ id: 'm' + i, at: T0 + i, content: [{ type: 'text', text: 'step ' + i }] })
+  // A window of n bytes holds n steps: a stand-in for a tail whose size bounds what it can hold.
+  const read: number[] = []
+  const tail = (n: number) => { read.push(n); return Array.from({ length: n }, (_, i) => step(i)).join('\n') }
+  assert.equal(stepsFromTail(tail, [3, 9, 20]).length, 8)
+  assert.deepEqual(read, [3, 9])
+
+  read.length = 0
+  const steps = stepsFromTail(tail, [2, 5])
+  assert.deepEqual(steps.map((s) => s.text), ['step 0', 'step 1', 'step 2', 'step 3', 'step 4'])
+  assert.deepEqual(read, [2, 5])
+
+  assert.deepEqual(stepsFromTail(() => ''), [])
 })

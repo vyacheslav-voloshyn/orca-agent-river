@@ -6,7 +6,7 @@ import type {
 } from './domain/types.ts'
 import { adhocRuns } from './domain/adhoc.ts'
 import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
-import { applyEntry, emptySummary, parseLine, recentSteps } from './domain/transcript.ts'
+import { applyEntry, emptySummary, parseLine, stepsFromTail } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
@@ -24,8 +24,6 @@ const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
-// The dock's steps come from this much of the agent's transcript end, read on request only.
-const STEPS_BYTES = 64 * 1024
 // Lineage changes only when a worktree is created or moved, so it is listed slowly, and sooner when
 // an open chat sits in a worktree the last listing does not have.
 const LINEAGE_MS = 30_000
@@ -367,7 +365,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       const path = find(r.runId, r.agentId)?.transcriptPath
       if (!path) return { steps: [] }
       try {
-        return { steps: recentSteps(tailText(path, STEPS_BYTES).split('\n')) }
+        return { steps: stepsFromTail((bytes) => tailText(path, bytes)) }
       } catch (err) {
         orca.log(`agentSteps: ${messageOf(err)}`)
         return { steps: [] }
