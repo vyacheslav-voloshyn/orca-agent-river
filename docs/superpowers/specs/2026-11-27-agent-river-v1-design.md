@@ -415,6 +415,10 @@ Decided during the build:
   from the run's newest output with step "No transcript"; it shows Needs you only for a gate no
   worker holds.
 - A pending gate on a task no worker node holds is shown on the coordinator.
+- A pending gate on the task of a worker whose dispatch ended (stopped, failed or completed) shows
+  Needs you on that worker's row, ahead of Failed and Done. Orca refuses `gate-create` while the
+  task's worker is active (`task_not_startable`, seen live on 2026-11-28), so a gate on a worker's
+  task always arrives after its dispatch ended; ranked below Failed and Done it was shown nowhere.
 - A run with no tasks is never Done.
 - A self-dispatch row (creator equal to assignee) is never a nesting parent; it only maps its
   dispatch id to the node holding that session.

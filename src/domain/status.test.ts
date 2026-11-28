@@ -82,6 +82,18 @@ test('pending gate is Needs you with its options while Orca says working', () =>
   assert.deepEqual(deriveStatus(input({ gate, gateResolvable: true })).ask, { kind: 'gate', gateId: 'g1', text: 'Merge now?', options: ['yes', 'no'], resolvable: true })
 })
 
+// Orca opens a gate on a task only once its worker is no longer active.
+test('pending gate wins over a stopped, failed or finished dispatch, not over a superseded one', () => {
+  const gate = { id: 'g1', runId: 'r1', taskId: 't1', question: 'Quote all?', options: ['yes', 'no'], status: 'pending' as const }
+  for (const dispatchStatus of ['failed', 'circuit_broken', 'completed'] as const) {
+    const r = deriveStatus(input({ dispatchStatus, gate, orca: { state: 'done', since: NOW } }))
+    assert.equal(r.status, 'needs', dispatchStatus)
+    assert.equal(r.ask?.kind, 'gate')
+  }
+  assert.equal(deriveStatus(input({ dispatchStatus: 'completed', gate, superseded: true })).status, 'done')
+  assert.equal(deriveStatus(input({ dispatchStatus: 'failed', gate: { ...gate, status: 'resolved' } })).status, 'failed')
+})
+
 test('idle coordinator with no live worker and open tasks is Needs you (idle ask)', () => {
   const r = deriveStatus(coordinator({ orca: { state: 'done', since: NOW }, step: 'Should I start the import task?' }))
   assert.equal(r.status, 'needs')
