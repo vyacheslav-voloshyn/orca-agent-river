@@ -180,6 +180,9 @@ export function App() {
     return res
   }, [])
 
+  // The dock's steps for one agent: `{ steps }`; the Flow tab decides when to ask.
+  const loadSteps = useCallback((req) => bridge.request('river.agentSteps', req), [])
+
   const pickRun = useCallback((runId) => {
     bridge.request('river.pickRun', { runId }).then(
       (next) => setSnap((prev) => newer(prev, next)),
@@ -205,7 +208,7 @@ export function App() {
       <${RunHeader} snap=${snap} now=${now} onPick=${pickRun} />
       <div key=${tab} class=${'view' + (played[tab] ? ' played' : '')} id=${'panel-' + tab} role="tabpanel" aria-labelledby=${'tab-' + tab}
         style="flex:1;min-height:0;display:flex;flex-direction:column">
-        <${current.View} snap=${snap} now=${now} act=${act} />
+        <${current.View} snap=${snap} now=${now} act=${act} loadSteps=${loadSteps} />
       </div>`
   }
 

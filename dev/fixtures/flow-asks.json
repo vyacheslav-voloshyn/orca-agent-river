@@ -52,7 +52,8 @@
         "startedAt": 1795792080000,
         "tokens": 310000,
         "dispatchId": null,
-        "orcaSessionId": "sess_run_asks"
+        "orcaSessionId": "sess_run_asks",
+        "lastOutputAt": 1795795020000
       },
       {
         "quietMin": null,
@@ -87,7 +88,8 @@
         "startedAt": 1795792800000,
         "tokens": 64000,
         "dispatchId": "ctx_gate",
-        "orcaSessionId": "sess_ctx_gate"
+        "orcaSessionId": "sess_ctx_gate",
+        "lastOutputAt": 1795794900000
       },
       {
         "quietMin": null,
@@ -115,7 +117,8 @@
         "startedAt": 1795793340000,
         "tokens": 41000,
         "dispatchId": "ctx_q",
-        "orcaSessionId": "sess_ctx_q"
+        "orcaSessionId": "sess_ctx_q",
+        "lastOutputAt": 1795795080000
       },
       {
         "quietMin": null,
@@ -140,7 +143,8 @@
         "startedAt": 1795793880000,
         "tokens": 18000,
         "dispatchId": "ctx_noask",
-        "orcaSessionId": "sess_ctx_noask"
+        "orcaSessionId": "sess_ctx_noask",
+        "lastOutputAt": 1795795140000
       },
       {
         "quietMin": null,
@@ -165,7 +169,8 @@
         "startedAt": 1795793100000,
         "tokens": 120000,
         "dispatchId": "ctx_d1",
-        "orcaSessionId": "sess_ctx_d1"
+        "orcaSessionId": "sess_ctx_d1",
+        "lastOutputAt": null
       },
       {
         "quietMin": null,
@@ -190,7 +195,8 @@
         "startedAt": 1795793700000,
         "tokens": 70000,
         "dispatchId": "ctx_d2",
-        "orcaSessionId": "sess_ctx_d2"
+        "orcaSessionId": "sess_ctx_d2",
+        "lastOutputAt": 1795795196000
       },
       {
         "quietMin": null,
@@ -215,7 +221,8 @@
         "startedAt": 1795794000000,
         "tokens": 45000,
         "dispatchId": "ctx_d3",
-        "orcaSessionId": "sess_ctx_d3"
+        "orcaSessionId": "sess_ctx_d3",
+        "lastOutputAt": 1795795140000
       },
       {
         "quietMin": 4,
@@ -240,7 +247,8 @@
         "startedAt": 1795794300000,
         "tokens": 30000,
         "dispatchId": "ctx_d4",
-        "orcaSessionId": "sess_ctx_d4"
+        "orcaSessionId": "sess_ctx_d4",
+        "lastOutputAt": 1795794940000
       },
       {
         "quietMin": null,
@@ -265,7 +273,8 @@
         "startedAt": 1795794840000,
         "tokens": 12000,
         "dispatchId": null,
-        "orcaSessionId": null
+        "orcaSessionId": null,
+        "lastOutputAt": 1795795196000
       },
       {
         "quietMin": null,
@@ -290,7 +299,8 @@
         "startedAt": 1795794960000,
         "tokens": 3000,
         "dispatchId": null,
-        "orcaSessionId": null
+        "orcaSessionId": null,
+        "lastOutputAt": 1795795080000
       },
       {
         "quietMin": null,
@@ -315,7 +325,8 @@
         "startedAt": 1795793400000,
         "tokens": 74000,
         "dispatchId": "ctx_fail",
-        "orcaSessionId": "sess_ctx_fail"
+        "orcaSessionId": "sess_ctx_fail",
+        "lastOutputAt": 1795794660000
       },
       {
         "quietMin": null,
@@ -340,7 +351,70 @@
         "startedAt": 1795792500000,
         "tokens": 31000,
         "dispatchId": "ctx_done",
-        "orcaSessionId": "sess_ctx_done"
+        "orcaSessionId": "sess_ctx_done",
+        "lastOutputAt": 1795793640000
+      }
+    ],
+    "activity": [
+      {
+        "at": 1795795140000,
+        "kind": "needs",
+        "name": "pricing",
+        "agentId": "d:ctx_noask"
+      },
+      {
+        "at": 1795795120000,
+        "kind": "quiet",
+        "name": "importer-fixtures",
+        "agentId": "d:ctx_d4"
+      },
+      {
+        "at": 1795795080000,
+        "kind": "needs",
+        "name": "date-format",
+        "agentId": "d:ctx_q"
+      },
+      {
+        "at": 1795795020000,
+        "kind": "needs",
+        "name": "Coordinator",
+        "agentId": "c:run_asks"
+      },
+      {
+        "at": 1795794900000,
+        "kind": "needs",
+        "name": "release-notes",
+        "agentId": "d:ctx_gate"
+      },
+      {
+        "at": 1795794900000,
+        "kind": "gateOpened",
+        "name": "Ship XLSX export in this release?",
+        "agentId": "d:ctx_gate"
+      },
+      {
+        "at": 1795794660000,
+        "kind": "failed",
+        "name": "e2e",
+        "agentId": "d:ctx_fail"
+      },
+      {
+        "at": 1795794300000,
+        "kind": "dispatched",
+        "name": "importer-fixtures",
+        "agentId": "d:ctx_d4"
+      },
+      {
+        "at": 1795794000000,
+        "kind": "dispatched",
+        "name": "importer-schema",
+        "agentId": "d:ctx_d3"
+      },
+      {
+        "at": 1795793880000,
+        "kind": "dispatched",
+        "name": "pricing",
+        "agentId": "d:ctx_noask"
       }
     ]
   },

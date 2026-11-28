@@ -49,7 +49,8 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": "repo_shop::/home/dev/shop",
-        "orcaSessionId": "sess_run_order"
+        "orcaSessionId": "sess_run_order",
+        "lastOutputAt": 1795795196000
       },
       {
         "id": "d:ctx_api",
@@ -74,7 +75,8 @@
         "transcript": true,
         "dispatchId": "ctx_api",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/api-export",
-        "orcaSessionId": "sess_ctx_api"
+        "orcaSessionId": "sess_ctx_api",
+        "lastOutputAt": 1795794760000
       },
       {
         "id": "s:a_search",
@@ -99,7 +101,8 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": null,
-        "orcaSessionId": null
+        "orcaSessionId": null,
+        "lastOutputAt": 1795794462000
       },
       {
         "id": "s:a_reviewer",
@@ -124,7 +127,8 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": null,
-        "orcaSessionId": null
+        "orcaSessionId": null,
+        "lastOutputAt": 1795795196000
       },
       {
         "id": "d:ctx_ui",
@@ -153,7 +157,8 @@
         "transcript": true,
         "dispatchId": "ctx_ui",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/ui-export-button",
-        "orcaSessionId": "sess_ctx_ui"
+        "orcaSessionId": "sess_ctx_ui",
+        "lastOutputAt": 1795794948000
       },
       {
         "id": "d:ctx_mig",
@@ -178,7 +183,8 @@
         "transcript": true,
         "dispatchId": "ctx_mig",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/migrations",
-        "orcaSessionId": "sess_ctx_mig"
+        "orcaSessionId": "sess_ctx_mig",
+        "lastOutputAt": 1795795140000
       },
       {
         "id": "d:ctx_seed",
@@ -203,7 +209,8 @@
         "transcript": true,
         "dispatchId": "ctx_seed",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/seed-data",
-        "orcaSessionId": "sess_ctx_seed"
+        "orcaSessionId": "sess_ctx_seed",
+        "lastOutputAt": 1795795196000
       },
       {
         "id": "d:ctx_docs",
@@ -228,7 +235,8 @@
         "transcript": true,
         "dispatchId": "ctx_docs",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/docs",
-        "orcaSessionId": "sess_ctx_docs"
+        "orcaSessionId": "sess_ctx_docs",
+        "lastOutputAt": 1795794480000
       },
       {
         "id": "d:ctx_e2e",
@@ -253,7 +261,70 @@
         "transcript": true,
         "dispatchId": "ctx_e2e",
         "workspaceId": "repo_shop::/home/dev/shop/.worktrees/e2e",
-        "orcaSessionId": "sess_ctx_e2e"
+        "orcaSessionId": "sess_ctx_e2e",
+        "lastOutputAt": 1795794972000
+      }
+    ],
+    "activity": [
+      {
+        "at": 1795794972000,
+        "kind": "failed",
+        "name": "e2e",
+        "agentId": "d:ctx_e2e"
+      },
+      {
+        "at": 1795794955000,
+        "kind": "dispatched",
+        "name": "seed-data",
+        "agentId": "d:ctx_seed"
+      },
+      {
+        "at": 1795794948000,
+        "kind": "needs",
+        "name": "ui-export-button",
+        "agentId": "d:ctx_ui"
+      },
+      {
+        "at": 1795794940000,
+        "kind": "quiet",
+        "name": "api-export",
+        "agentId": "d:ctx_api"
+      },
+      {
+        "at": 1795794540000,
+        "kind": "dispatched",
+        "name": "e2e",
+        "agentId": "d:ctx_e2e"
+      },
+      {
+        "at": 1795794480000,
+        "kind": "done",
+        "name": "docs",
+        "agentId": "d:ctx_docs"
+      },
+      {
+        "at": 1795794460000,
+        "kind": "dispatched",
+        "name": "migrations",
+        "agentId": "d:ctx_mig"
+      },
+      {
+        "at": 1795794405000,
+        "kind": "dispatched",
+        "name": "ui-export-button",
+        "agentId": "d:ctx_ui"
+      },
+      {
+        "at": 1795794358000,
+        "kind": "dispatched",
+        "name": "api-export",
+        "agentId": "d:ctx_api"
+      },
+      {
+        "at": 1795794120000,
+        "kind": "dispatched",
+        "name": "docs",
+        "agentId": "d:ctx_docs"
       }
     ]
   },

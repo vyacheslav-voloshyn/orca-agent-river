@@ -35,6 +35,7 @@
   --ar-selection: color-mix(in srgb, var(--ar-focus) 32%, transparent);
   --ar-current: color-mix(in srgb, var(--ar-fg-strong) 60%, transparent);
   --ar-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
+  --ar-shadow-up: 0 -10px 28px rgb(0 0 0 / 0.55);
 
   /* Status colours are the panel's own: Orca has none. Colour means status only. */
   --ar-needs: #F2C14E;
@@ -63,6 +64,7 @@
    and white on each status fill has the same ratio. */
 html.light{
   --ar-shadow: 0 10px 28px rgb(0 0 0 / 0.14);
+  --ar-shadow-up: 0 -8px 24px rgb(0 0 0 / 0.12);
   --ar-needs: #8A5A00;
   --ar-working: #0E7490;
   --ar-quiet: #B04A0F;
