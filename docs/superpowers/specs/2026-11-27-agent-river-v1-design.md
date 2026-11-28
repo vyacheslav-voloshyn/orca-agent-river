@@ -223,8 +223,10 @@ it: any `--from` label is accepted for a plain message. Retry, Merge and Reply s
 `orca:items` sender, which callers may not use (`message-formatting.ts`,
 `message-orca-provenance.ts`). A reply to a bare label such as `plugin:agent-river` fails with
 `terminal_not_found` (`resolveBareOrchestrationRecipient`, `recipient-routing.ts`); a reply to a
-`run:` sender goes to that run's mailbox with no liveness check (`resolveReplyRecipient`), so the
-coordinator's answer lands in its own chat, where the user reads it. Were sending unsupported, they would fall back to "Open chat" with the
+`run:` sender goes to that run's mailbox with no liveness check (`resolveReplyRecipient`), which is
+the coordinator's own chat; the reply comes back there as new mail with its own reply hint. So the
+body ends `Sent by the user from the Agent River panel. Answer in this chat, not with orchestration
+reply.` Were sending unsupported, they would fall back to "Open chat" with the
 text copied to the clipboard.
 
 ## Visual design
@@ -311,7 +313,10 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, replyTo: 'orca_session_id' }`;
   Retry and Merge send `--to run:<id>`. Later, a coordinator answering that mail with the
   `reply --id` its banner offers got `terminal_not_found` (no mailbox behind `plugin:agent-river`),
-  so every send now uses `--from run:<id>` (see Quick actions).
+  so every send now uses `--from run:<id>` (see Quick actions). Checked live on 2026-11-28 from a
+  shell with no `ORCA_*` variables: `send --to=run:<id> --from=run:<id>` was accepted and arrived in
+  the coordinator chat; its `reply --id` succeeded and came back into the same chat as new mail with
+  its own reply hint, hence the closing sentence asking for the answer in the chat.
 - **f. `file open-changed` for another worktree: pass.** With the `~/chats` folder focused,
   `file open-changed --worktree id:<repoId>::<path> --mode diff --focus --json` answered
   `{ worktree, mode, opened: [{ path, mode: "diff", staged, opened: true, kind }], skipped,

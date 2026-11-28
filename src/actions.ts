@@ -15,6 +15,9 @@ export const SEND_MODE: { supported: boolean; replyTo: 'run' | 'orca_session_id'
   replyTo: 'orca_session_id',
 }
 const SENDER_LABEL = 'Agent River' // the mail header names the run, so the subject names the panel
+// A reply to `run:<id>` comes back into the coordinator's own chat with a fresh reply hint, which
+// invites a loop; the body asks for the answer in the chat, where the user reads it.
+const ANSWER_NOTE = 'Sent by the user from the Agent River panel. Answer in this chat, not with orchestration reply.'
 
 // Deny's approval id and the deny call are unverified against a live permission prompt; while off,
 // deny answers not_supported and the panel offers Open chat.
@@ -139,7 +142,7 @@ async function readWorker(cli: string, dispatchId: string, fallback: () => strin
 
 export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise<ActionResult> {
   const send = async (cli: string, runId: string, to: string, text: string, message: string) => {
-    await runCli(cli, ['orchestration', 'send', flag('to', to), flag('subject', subjectOf(text)), flag('body', text), flag('from', `run:${runId}`)])
+    await runCli(cli, ['orchestration', 'send', flag('to', to), flag('subject', subjectOf(text)), flag('body', `${text}\n\n${ANSWER_NOTE}`), flag('from', `run:${runId}`)])
     return done(message)
   }
 
