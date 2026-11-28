@@ -4,7 +4,9 @@ import type {
 import { buildActivity } from './activity.ts'
 import { deriveStatus, gateAsk } from './status.ts'
 import type { StatusInput, StatusResult } from './status.ts'
-import { buildTree } from './tree.ts'
+import { adhocRuns } from './adhoc.ts'
+import type { AdhocRun } from './adhoc.ts'
+import { buildSessionTree, buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
 import { rateKPerMin } from './transcript.ts'
 import { costUsd, shownTokens, sumUsage, totalShown } from './usage.ts'
@@ -23,7 +25,7 @@ const ended = (s: StatusKey) => s === 'done' || s === 'failed'
 // coordinator id is null (none recorded, or a stale generation) is live from activity alone and an
 // abandoned run with a stuck dispatch ages out.
 export function isLive(world: World, run: RunRow, now: number): boolean {
-  const last = lastActivity(world, run)
+  const last = lastActivity(world, runSessionIds(world, run))
   if (last !== null && now - last <= ACTIVITY_WINDOW_MS) return true
   const id = run.coordinatorOrcaSessionId
   if (id === null || world.sessions.get(id)?.open !== true) return false
@@ -31,20 +33,37 @@ export function isLive(world: World, run: RunRow, now: number): boolean {
     world.dispatches.some((d) => d.runId === run.id && dispatchActive(d))
 }
 
+// Every member of an ad-hoc run has its chat open, so an open chat alone is no sign of work: the
+// run is live while a member is busy in Orca or wrote its transcript within the activity window.
+export function isAdhocLive(world: World, adhoc: AdhocRun, now: number): boolean {
+  const ids = adhoc.members.map((m) => m.orcaSessionId)
+  const busy = ids.some((id) => {
+    const state = newestState(world, world.sessions.get(id)?.claudeSessionIds ?? [])?.state
+    return state !== undefined && state !== 'done'
+  })
+  const last = lastActivity(world, ids)
+  return busy || (last !== null && now - last <= ACTIVITY_WINDOW_MS)
+}
+
 export function buildSnapshot(world: World, now: number, opts: SnapshotOptions): Snapshot {
-  const built = world.runs.filter((r) => isLive(world, r, now)).map((r) => buildRun(world, r, now, opts.quietMin))
+  const live = world.runs.filter((r) => isLive(world, r, now))
+  const built = [
+    ...live.map((r) => buildRun(world, r, now, opts.quietMin, null)),
+    ...adhocRuns(world, new Set(live.map((r) => r.id))).filter((a) => isAdhocLive(world, a, now)).map((a) => buildRun(world, adhocRow(world, a, now), now, opts.quietMin, a))
+  ]
   built.sort((a, b) => b.lastActivity - a.lastActivity)
   const focused = world.focusedWorkspaceId
   const waiting = built.filter((b) => b.waitingSince !== null).sort((a, b) => b.waitingSince! - a.waitingSince!)
   const shown =
     built.find((b) => b.view.id === world.pickedRunId) ??
-    (focused !== null ? built.find((b) => b.workspaceId === focused) : undefined) ??
+    // A coordinator's worktree can also be an ad-hoc run's top; the orchestration run wins it.
+    (focused !== null ? built.find((b) => b.workspaceId === focused && !b.view.adhoc) ?? built.find((b) => b.workspaceId === focused) : undefined) ??
     waiting[0] ??
     built[0]
   const runs: RunSummary[] = [...built]
     .sort((a, b) => Number(b.view.waitingCount > 0) - Number(a.view.waitingCount > 0))
     .map(({ view }) => ({
-      id: view.id, objective: view.objective, waitingCount: view.waitingCount,
+      id: view.id, objective: view.objective, adhoc: view.adhoc, waitingCount: view.waitingCount,
       workingCount: view.agents.filter((a) => a.status === 'working').length, tokens: view.tokens
     }))
   return { at: now, run: shown?.view ?? null, runs, error: opts.error, cliFound: opts.cliFound, sendSupported: opts.sendSupported }
@@ -68,20 +87,29 @@ export function statusBarItem(s: Snapshot): StatusBarItem {
 
 type BuiltRun = { view: RunView; lastActivity: number; waitingSince: number | null; workspaceId: string | null }
 
-function buildRun(world: World, run: RunRow, now: number, quietMin: number): BuiltRun {
+// The run row an ad-hoc run is built on: no tasks or dispatches carry its id, and its root session
+// stands where a coordinator would, so the focused worktree finds it.
+function adhocRow(world: World, a: AdhocRun, now: number): RunRow {
+  const root = a.members[0].orcaSessionId
+  const createdAt = world.sessions.get(root)?.createdAt ?? now
+  return { id: a.id, objective: a.title, coordinatorOrcaSessionId: root, coordinatorHandle: null, createdAt, updatedAt: createdAt }
+}
+
+function buildRun(world: World, run: RunRow, now: number, quietMin: number, adhoc: AdhocRun | null): BuiltRun {
   const tasks = world.tasks.filter((t) => t.runId === run.id)
   const dispatches = world.dispatches.filter((d) => d.runId === run.id)
   const titleOf = new Map(tasks.map((t) => [t.id, t.title]))
   const claudeIds = (orcaSessionId: string | null) => (orcaSessionId ? world.sessions.get(orcaSessionId)?.claudeSessionIds ?? [] : [])
   const workspaceOf = (orcaSessionId: string | null) => (orcaSessionId ? world.sessions.get(orcaSessionId)?.workspaceId ?? null : null)
 
-  const nodes = buildTree(run, dispatches, (orcaSessionId) =>
+  const subagentsOf = (orcaSessionId: string) =>
     claudeIds(orcaSessionId).flatMap((cid) =>
       (world.subagents.get(cid) ?? []).map((meta) => ({
         meta, claudeSessionId: cid, spawned: world.transcripts.get('sub:' + meta.agentId)?.spawnedToolUseIds ?? []
       }))
     )
-  )
+  const nodes = adhoc ? buildSessionTree(adhoc.members, subagentsOf) : buildTree(run, dispatches, subagentsOf)
+  const sessionName = new Map(adhoc?.members.map((m) => [m.orcaSessionId, m.name]) ?? [])
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const children = new Map<string, TreeNode[]>()
   for (const n of nodes) if (n.parentId) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
@@ -105,7 +133,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
     const t = transcripts(world, keys, now)
     const usage = node.earlierSessionIds.reduce((u, s) => sumUsage(u, transcripts(world, claudeIds(s), now).usage), t.usage)
     const liveWorkers = (node.kind === 'coordinator' ? nodes : kids(node))
-      .filter((c) => c.kind === 'worker' && !ended(views.get(c.id)!.status))
+      .filter((c) => (c.kind === 'worker' || c.kind === 'session') && !ended(views.get(c.id)!.status))
       .map((c) => views.get(c.id)!.name)
     const liveSubagents = subagentsUnder(node)
       .filter((c) => !ended(views.get(c.id)!.status))
@@ -126,6 +154,9 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
     } else if (sub) {
       name = sub.meta.description || sub.meta.agentType
       startedAt = t.newest?.firstAt ?? null
+    } else if (node.kind === 'session') {
+      name = sessionName.get(node.orcaSessionId!)!
+      startedAt = world.sessions.get(node.orcaSessionId!)?.createdAt ?? t.newest?.firstAt ?? null
     } else {
       name = titleOf.get(first!.taskId) ?? first!.id
       startedAt = first!.dispatchedAt ?? first!.createdAt
@@ -154,7 +185,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
 
     let endedAt: number | null = null
     if (last) endedAt = last.completedAt
-    else if (sub && ended(s.status)) endedAt = t.newest?.lastOutputAt ?? null
+    else if ((sub || node.kind === 'session') && ended(s.status)) endedAt = t.newest?.lastOutputAt ?? null
 
     let workspaceId: string | null
     if (sub) {
@@ -195,7 +226,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
 
   return {
     view: {
-      id: run.id, objective: run.objective, createdAt: run.createdAt, waitingCount: waits.length,
+      id: run.id, objective: run.objective, createdAt: run.createdAt, waitingCount: waits.length, adhoc: adhoc !== null,
       tokens: totalShown(total), costUsd: costUsd(total),
       rateKPerMin: agents.filter((a) => a.status === 'working').reduce((sum, a) => sum + a.rateKPerMin, 0),
       byModel, agents,
@@ -204,7 +235,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
         agentOfDispatch: new Map(nodes.flatMap((n) => n.dispatches.map((d) => [d.id, n.id] as const)))
       })
     },
-    lastActivity: lastActivity(world, run) ?? run.updatedAt,
+    lastActivity: lastActivity(world, adhoc ? adhoc.members.map((m) => m.orcaSessionId) : runSessionIds(world, run)) ?? run.updatedAt,
     waitingSince: since.length ? Math.max(...since) : null,
     workspaceId: workspaceOf(run.coordinatorOrcaSessionId)
   }
@@ -264,10 +295,14 @@ function newestState(world: World, claudeIds: string[]): OrcaState | null {
   return best
 }
 
-function lastActivity(world: World, run: RunRow): number | null {
+function runSessionIds(world: World, run: RunRow): Set<string> {
   const orcaIds = new Set<string>()
   if (run.coordinatorOrcaSessionId) orcaIds.add(run.coordinatorOrcaSessionId)
   for (const d of world.dispatches) if (d.runId === run.id && d.assigneeOrcaSessionId) orcaIds.add(d.assigneeOrcaSessionId)
+  return orcaIds
+}
+
+function lastActivity(world: World, orcaIds: Iterable<string>): number | null {
   let last: number | null = null
   const see = (key: string) => {
     const at = world.transcripts.get(key)?.lastOutputAt ?? null

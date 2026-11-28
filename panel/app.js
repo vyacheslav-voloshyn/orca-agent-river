@@ -63,6 +63,7 @@ function RunMenu({ snap, boundary, onPick, onClose }) {
         onClick=${() => { onClose(true); if (!selected) onPick(u.id) }}>
         <span class="dot" style=${'background:' + (waits ? STATUS.needs.color : STATUS.working.color)} aria-hidden="true"></span>
         <span class="ellipsis" style="flex:1;min-width:0">${u.objective}</span>
+        ${u.adhoc && html`<span class="note" title="Linked by worktree lineage, not an orchestration run">ad-hoc</span>`}
         <span class=${'note' + (waits ? ' waits' : '')}>${waits ? u.waitingCount + ' needs you' : 'working'}</span>
         <span class="num tok">${fmtK(u.tokens)}</span>
       </button>`

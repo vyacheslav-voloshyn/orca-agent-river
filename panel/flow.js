@@ -34,6 +34,8 @@ const ACTIONS = {
 // The mockup's `actionsFor`, narrowed to what each route supports: dispatch actions are for
 // workers only, and Stop only while the worker is live.
 function actionsFor(a) {
+  // An ad-hoc run's session is linked only through worktree lineage: open its chat, read its output.
+  if (a.kind === 'session') return a.status === 'needs' ? ['output'] : ['chat', 'output']
   const worker = a.kind === 'worker'
   const sub = a.kind === 'subagent'
   const list = []

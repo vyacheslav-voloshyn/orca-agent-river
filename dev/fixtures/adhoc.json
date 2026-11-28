@@ -1,0 +1,141 @@
+{
+  "at": 1795795200000,
+  "error": null,
+  "cliFound": true,
+  "sendSupported": true,
+  "run": {
+    "id": "adhoc:repo_shop::/home/dev/plan-v2",
+    "objective": "plan-v2",
+    "createdAt": 1795792800000,
+    "waitingCount": 0,
+    "adhoc": true,
+    "tokens": 339000,
+    "costUsd": null,
+    "rateKPerMin": 1.4,
+    "byModel": [
+      {
+        "model": "Opus",
+        "tokens": 210000
+      },
+      {
+        "model": "Sonnet",
+        "tokens": 129000
+      }
+    ],
+    "agents": [
+      {
+        "id": "o:sess_plan",
+        "kind": "session",
+        "name": "plan-v2",
+        "parentId": null,
+        "depth": 0,
+        "model": "Opus",
+        "status": "blocked",
+        "quietMin": null,
+        "step": "Waiting for 2 sessions",
+        "ask": null,
+        "startedAt": 1795792800000,
+        "endedAt": null,
+        "queuedMs": null,
+        "waitingSince": null,
+        "tokens": 210000,
+        "cacheRead": 420000,
+        "cacheHitPct": 66,
+        "costUsd": null,
+        "rateKPerMin": 0.0,
+        "transcript": true,
+        "dispatchId": null,
+        "workspaceId": "repo_shop::/home/dev/plan-v2",
+        "orcaSessionId": "sess_plan",
+        "lastOutputAt": 1795795140000
+      },
+      {
+        "id": "o:sess_api",
+        "kind": "session",
+        "name": "api-spike",
+        "parentId": "o:sess_plan",
+        "depth": 1,
+        "model": "Sonnet",
+        "status": "working",
+        "quietMin": null,
+        "step": "Running npm test",
+        "ask": null,
+        "startedAt": 1795792800000,
+        "endedAt": null,
+        "queuedMs": null,
+        "waitingSince": null,
+        "tokens": 88000,
+        "cacheRead": 176000,
+        "cacheHitPct": 66,
+        "costUsd": null,
+        "rateKPerMin": 1.4,
+        "transcript": true,
+        "dispatchId": null,
+        "workspaceId": "repo_shop::/home/dev/api-spike",
+        "orcaSessionId": "sess_api",
+        "lastOutputAt": 1795795196000
+      },
+      {
+        "id": "o:sess_ui",
+        "kind": "session",
+        "name": "ui-spike",
+        "parentId": "o:sess_plan",
+        "depth": 1,
+        "model": "Sonnet",
+        "status": "done",
+        "quietMin": null,
+        "step": "",
+        "ask": null,
+        "startedAt": 1795792800000,
+        "endedAt": null,
+        "queuedMs": null,
+        "waitingSince": null,
+        "tokens": 41000,
+        "cacheRead": 82000,
+        "cacheHitPct": 66,
+        "costUsd": null,
+        "rateKPerMin": 0.0,
+        "transcript": true,
+        "dispatchId": null,
+        "workspaceId": "repo_shop::/home/dev/ui-spike",
+        "orcaSessionId": "sess_ui",
+        "lastOutputAt": null
+      }
+    ],
+    "activity": []
+  },
+  "runs": [
+    {
+      "id": "run_order",
+      "objective": "Order export to CSV",
+      "waitingCount": 1,
+      "workingCount": 3,
+      "tokens": 1073000,
+      "adhoc": false
+    },
+    {
+      "id": "run_auth",
+      "objective": "Auth token refresh",
+      "waitingCount": 1,
+      "workingCount": 2,
+      "tokens": 412000,
+      "adhoc": false
+    },
+    {
+      "id": "run_docs",
+      "objective": "Docs site search",
+      "waitingCount": 0,
+      "workingCount": 1,
+      "tokens": 96000,
+      "adhoc": false
+    },
+    {
+      "id": "adhoc:repo_shop::/home/dev/plan-v2",
+      "objective": "plan-v2",
+      "adhoc": true,
+      "waitingCount": 0,
+      "workingCount": 1,
+      "tokens": 339000
+    }
+  ]
+}

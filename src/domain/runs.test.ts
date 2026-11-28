@@ -14,7 +14,7 @@ const OPTS = { quietMin: 3, cliFound: true, sendSupported: true, error: null }
 function world(over: Partial<World> = {}): World {
   return {
     runs: [], tasks: [], dispatches: [], gates: [], questions: [], approvals: [],
-    sessions: new Map(), transcripts: new Map(), subagents: new Map(), orcaStates: new Map(),
+    sessions: new Map(), transcripts: new Map(), subagents: new Map(), orcaStates: new Map(), worktrees: [],
     focusedWorkspaceId: null, pickedRunId: null,
     ...over
   }
@@ -39,7 +39,7 @@ function dispatch(id: string, runId: string, minute: number, over: Partial<Dispa
 }
 
 function session(orcaSessionId: string, claudeSessionIds: string[], open = true, workspaceId: string | null = null): [string, SessionInfo] {
-  return [orcaSessionId, { orcaSessionId, claudeSessionIds, workspaceId, path: null, open }]
+  return [orcaSessionId, { orcaSessionId, claudeSessionIds, workspaceId, path: null, open, title: null, createdAt: null }]
 }
 
 // One assistant message at `lastOutputAt` with the given shown tokens split as input/output.
@@ -442,4 +442,71 @@ test('the run view carries its activity and each agent its last output time', ()
     ['dispatched', 'api-export', 'd:A'],
   ])
   assert.equal(run.activity[0].at, lastAt + OPTS.quietMin * MIN)
+})
+
+// Ad-hoc: chat sT in worktree top, chat sK in its child worktree; no orchestration run.
+function adhocWorld(over: { rootState?: OrcaState['state']; childState?: OrcaState['state']; lastAt?: number } = {}): World {
+  const lastAt = over.lastAt ?? NOW - MIN
+  return world({
+    worktrees: [
+      { id: 'r::/w/top', name: 'top', parentId: null, orchestrationRunId: null, createdBy: null },
+      { id: 'r::/w/child', name: 'child', parentId: 'r::/w/top', orchestrationRunId: null, createdBy: null }
+    ],
+    sessions: new Map([session('sT', ['cT'], true, 'r::/w/top'), session('sK', ['cK'], true, 'r::/w/child')]),
+    transcripts: new Map([['cT', tx('Opus', lastAt - 10 * MIN)], ['cK', tx('Sonnet', lastAt)]]),
+    orcaStates: new Map([['cT', state(over.rootState ?? 'done')], ['cK', state(over.childState ?? 'working')]])
+  })
+}
+
+test('ad-hoc: a chat with a live chat in a child worktree is a run of sessions', () => {
+  const s = buildSnapshot({ ...adhocWorld(), focusedWorkspaceId: 'r::/w/top' }, NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => [r.id, r.objective, r.adhoc, r.workingCount]), [['adhoc:r::/w/top', 'top', true, 1]])
+  const run = s.run!
+  assert.equal(run.adhoc, true)
+  assert.deepEqual(run.agents.map((a) => [a.id, a.kind, a.name, a.parentId, a.status]), [
+    ['o:sT', 'session', 'top', null, 'blocked'],
+    ['o:sK', 'session', 'child', 'o:sT', 'working']
+  ])
+  assert.equal(agent(run.agents, 'o:sT').step, 'Waiting for its session child')
+  assert.equal(agent(run.agents, 'o:sK').workspaceId, 'r::/w/child')
+  assert.equal(run.tokens, 2000)
+})
+
+test('ad-hoc: an idle session with nothing live below is done; Orca waiting is Needs you', () => {
+  const s = buildSnapshot(adhocWorld({ childState: 'waiting' }), NOW, OPTS)
+  assert.equal(agent(s.run!.agents, 'o:sK').status, 'needs')
+  const idle = buildSnapshot(adhocWorld({ childState: 'done' }), NOW, OPTS)
+  assert.deepEqual(idle.run!.agents.map((a) => a.status), ['done', 'done'])
+})
+
+test('ad-hoc: idle chats with no output in the last hour are not live; a busy one is', () => {
+  assert.deepEqual(buildSnapshot(adhocWorld({ childState: 'done', lastAt: NOW - 2 * 60 * MIN }), NOW, OPTS).runs, [])
+  assert.equal(buildSnapshot(adhocWorld({ childState: 'working', lastAt: NOW - 2 * 60 * MIN }), NOW, OPTS).runs.length, 1)
+})
+
+test('orchestration runs are not ad-hoc', () => {
+  const s = buildSnapshot({ ...oneWorker({ lastAt: NOW - MIN }) }, NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => r.adhoc), [false])
+  assert.equal(s.run!.adhoc, false)
+})
+
+test("focusing a coordinator's worktree shows its run, not an ad-hoc run there", () => {
+  const w = adhocWorld()
+  const s = buildSnapshot({
+    ...w,
+    runs: [runRow('r1', 'sC')],
+    tasks: [task('t-A', 'r1', 'api-export')],
+    dispatches: [dispatch('A', 'r1', 1)],
+    sessions: new Map([...w.sessions, session('sC', ['cC'], true, 'r::/w/top'), session('s-A', ['cA'])]),
+    transcripts: new Map([...w.transcripts, ['cC', tx('Opus', NOW - 30 * MIN)], ['cA', tx('Sonnet', NOW - 30 * MIN)]]),
+    focusedWorkspaceId: 'r::/w/top'
+  }, NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => r.id).sort(), ['adhoc:r::/w/top', 'r1'])
+  assert.equal(s.run!.id, 'r1')
+})
+
+test('ad-hoc runs carry an activity feed from their sessions', () => {
+  const run = buildSnapshot(adhocWorld({ childState: 'waiting' }), NOW, OPTS).run!
+  assert.deepEqual(run.activity, [{ at: NOW - 20 * MIN, kind: 'needs', name: 'child', agentId: 'o:sK' }])
+  assert.equal(agent(run.agents, 'o:sK').lastOutputAt, NOW - MIN)
 })
