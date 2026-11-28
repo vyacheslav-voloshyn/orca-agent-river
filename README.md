@@ -2,9 +2,9 @@
 
 ![Agent River in Orca's right sidebar: statuses changing, an agent selected with its last steps in the dock, and a switch between two runs](docs/media/demo.gif)
 
-An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents, plus ad-hoc runs of chats linked by worktree lineage: status, current step, tokens and quick actions per agent.
+An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents, plus ad-hoc runs of chats linked by worktree lineage and of plain chats running Claude subagents: status, current step, tokens and quick actions per agent.
 
-Status: v1.1 (manifest version 1.1.1). Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
+Status: v1.1 (manifest version 1.1.2). Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
 
 ## What it shows
 
@@ -25,7 +25,15 @@ Agents started with `orca agent launch` or `worktree create --agent`, without or
 - The topmost worktree holding a member is the root, if a member sits in a worktree below it. The root agent is the chat that the child worktree's lineage names as its creator, else the oldest chat in that worktree. Every member in a descendant worktree nests under the nearest ancestor worktree's chat; subagents nest under their chat as usual. The run is titled by the root worktree's name, else the root chat's title.
 - Rows have kind `session`. Status follows the run rules: `Needs you` for an open permission prompt or question, `Blocked` while idle with a live chat below, `Done` when idle with nothing live below, otherwise `Quiet` or `Working` from the transcript.
 - The run is live while a member is busy in Orca or wrote its transcript in the last 60 minutes.
+- The run is also live while a member holds a subagent (see below), and a member's subagents nest under it there.
 - Left out: other agents started in the root worktree itself (lineage cannot tell them apart from the root's own chats), terminal agents (they have no session record in `agent-session-domain.db`, so the plugin has no Orca session id, worktree or open-tab signal for them), folder-workspace parents and parents in another Orca store.
+
+A plain Claude chat that runs subagents (the Agent or Task tool), with no orchestration run and no child worktrees, is an ad-hoc run of its own:
+
+- The chat is the root, titled by the chat's title, and its subagents are the branches, nested as in runs. Any open Claude chat counts, in a Git worktree or a folder workspace; no CLI is needed.
+- The run lasts while a subagent runs and for `subagentRunMinutes` (10) after the last one finished, timed from its transcript's last write. A subagent whose meta never says `finished` (its transcript stops mid-turn, as after an interrupted or killed session) counts as running only while its transcript was written in the last 60 minutes.
+- A chat that a live orchestration run uses as coordinator or worker, or that is a member of a lineage ad-hoc run, is not made a run of its own; its subagents show in that run.
+- Actions: Open chat and Read output, as for the lineage runs.
 
 ## Install
 
@@ -48,13 +56,14 @@ Loading code from a folder asks for `--approve <fingerprint>`. The plugin key is
 | Key | Default | Meaning |
 |---|---|---|
 | `quietMinutes` | 3 | A working agent with no transcript output for this many minutes (its own or a live subagent's) shows `Quiet`. |
+| `subagentRunMinutes` | 10 | How long a plain chat stays an ad-hoc run after its last subagent finished. |
 | `cliPath` | empty | Absolute path of the Orca CLI. Empty means the known install locations, then `orca-ide` on `PATH`. `/usr/bin/orca` and other screen-reader paths are refused. |
 
 ## What it reads
 
 - `~/.config/orca/orchestration.db`: `runs`, `tasks`, `dispatch_contexts`, `decision_gates`, `question_threads`, `messages`. Opened read-only; re-queried only when `PRAGMA data_version` changes. Runs not updated in the last 48 hours and with no open task or active dispatch are not read.
 - `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Read for run sessions and every open chat; transcripts are read only for chats in a run or a live ad-hoc run; before that, an ad-hoc chat's recent write is told by its transcript file's modification time. Opened read-only.
-- Claude Code transcripts under `~/.claude/projects/<encoded worktree path>/`, including `subagents/agent-*.jsonl` and their `.meta.json`. Read incrementally from the last byte offset; only live agents are watched.
+- Claude Code transcripts under `~/.claude/projects/<encoded worktree path>/`, including `subagents/agent-*.jsonl` and their `.meta.json`. Read incrementally from the last byte offset; only live agents are watched. For every open Claude chat the plugin lists `subagents/` every 2 s without reading a transcript: one stat of the folder while nothing changes, the `.meta.json` of a running subagent and the mtime of its `.jsonl`, and a stat of each finished subagent's `.meta.json`, which is read again only when it changes (Claude Code rewrites it when a finished subagent is resumed).
 - Orca host: `agent.status.changed` and `workspace.changed` events, seeded at start by `workspace.list` and `agents.list` per workspace.
 - Worktree lineage for ad-hoc runs: `orca worktree list --json` (parent worktree, and the orchestration run and creating chat a lineage names). The host API does not carry it. Listed at start, every 30 s, and within 5 s when an open chat sits in a worktree the last good listing was not asked about; a worktree it lacked (deleted, tab still open) and a failed listing keep the 30 s pace. Without a CLI there are no ad-hoc runs.
 

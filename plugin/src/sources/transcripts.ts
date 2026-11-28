@@ -74,10 +74,23 @@ export class JsonlTail {
   }
 }
 
+export type SubagentFile = { meta: SubagentMeta; path: string; metaMtimeMs: number | null } // metaMtimeMs: taken before the meta was read
+
+const subagentsDir = (transcriptPath: string) => join(transcriptPath.replace(/\.jsonl$/, ''), 'subagents')
+
+const mtimeOf = (path: string): number | null => {
+  try {
+    return statSync(path).mtimeMs
+  } catch {
+    return null
+  }
+}
+
 // Claude Code keeps a session's subagents in `<transcript without .jsonl>/subagents/`, one
 // `agent-<id>.meta.json` plus `agent-<id>.jsonl` each; nested subagents (spawnDepth 2+) share the folder.
-export function listSubagents(transcriptPath: string): { meta: SubagentMeta; path: string }[] {
-  const dir = join(transcriptPath.replace(/\.jsonl$/, ''), 'subagents')
+// A subagent in `known` is taken as it is, without reading its files.
+export function listSubagents(transcriptPath: string, known: ReadonlyMap<string, SubagentFile> = new Map()): SubagentFile[] {
+  const dir = subagentsDir(transcriptPath)
   let names: string[]
   try {
     names = readdirSync(dir)
@@ -85,10 +98,16 @@ export function listSubagents(transcriptPath: string): { meta: SubagentMeta; pat
     if (isMissing(err)) return []
     throw err
   }
-  const found: { meta: SubagentMeta; path: string }[] = []
+  const found: SubagentFile[] = []
   for (const name of names) {
     const m = /^agent-(.+)\.meta\.json$/.exec(name)
     if (!m) continue
+    const seen = known.get(m[1])
+    if (seen) {
+      found.push(seen)
+      continue
+    }
+    const metaMtimeMs = mtimeOf(join(dir, name))
     let raw: Record<string, unknown>
     try {
       raw = JSON.parse(readFileSync(join(dir, name), 'utf8'))
@@ -97,6 +116,7 @@ export function listSubagents(transcriptPath: string): { meta: SubagentMeta; pat
     }
     if (!raw || typeof raw !== 'object') continue
     const text = (v: unknown) => (typeof v === 'string' ? v : '')
+    const path = join(dir, `agent-${m[1]}.jsonl`)
     found.push({
       meta: {
         agentId: m[1],
@@ -105,11 +125,36 @@ export function listSubagents(transcriptPath: string): { meta: SubagentMeta; pat
         toolUseId: text(raw.toolUseId),
         spawnDepth: typeof raw.spawnDepth === 'number' ? raw.spawnDepth : 1,
         finished: raw.finished === true,
+        lastWriteAt: mtimeOf(path),
       },
-      path: join(dir, `agent-${m[1]}.jsonl`),
+      path,
+      metaMtimeMs,
     })
   }
   return found
+}
+
+// Lists subagents every tick for a stat of the folder and of each finished subagent's meta while
+// nothing changes. A finished subagent is not read again until its meta moves: Claude Code rewrites
+// the meta in place, without `finished`, when a finished subagent is resumed. The folder is read
+// again when its mtime moved or a subagent was running or resumed.
+export class SubagentLister {
+  cache = new Map<string, { mtimeMs: number; found: SubagentFile[] }>()
+
+  list(transcriptPath: string): SubagentFile[] {
+    const dir = subagentsDir(transcriptPath)
+    const mtimeMs = mtimeOf(dir)
+    if (mtimeMs === null) {
+      this.cache.delete(dir)
+      return []
+    }
+    const c = this.cache.get(dir)
+    const settled = (c?.found ?? []).filter((f) => f.meta.finished && f.metaMtimeMs !== null && mtimeOf(join(dir, `agent-${f.meta.agentId}.meta.json`)) === f.metaMtimeMs)
+    if (c && c.mtimeMs === mtimeMs && settled.length === c.found.length) return c.found
+    const found = listSubagents(transcriptPath, new Map(settled.map((f) => [f.meta.agentId, f])))
+    this.cache.set(dir, { mtimeMs, found })
+    return found
+  }
 }
 
 export function tailText(path: string, maxBytes: number): string {

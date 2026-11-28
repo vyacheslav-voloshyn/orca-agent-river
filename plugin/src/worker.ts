@@ -6,6 +6,7 @@ import type {
   ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World, WorktreeRow
 } from './domain/types.ts'
 import { buildSnapshot, isLive, liveRuns, statusBarItem, transcriptSessions } from './domain/runs.ts'
+import { SUBAGENT_TAIL_MIN, subagentHolds } from './domain/adhoc.ts'
 import { applyEntry, emptySummary, parseLine, stepsFromTail } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
@@ -15,7 +16,8 @@ import type { OrchestrationReader } from './sources/orchestration.ts'
 import { lineageWait, readWorktrees } from './sources/lineage.ts'
 import { findTranscript, openSessions } from './sources/sessions.ts'
 import type { SessionsReader } from './sources/sessions.ts'
-import { JsonlTail, listSubagents, tailText, TranscriptWatcher } from './sources/transcripts.ts'
+import { JsonlTail, SubagentLister, tailText, TranscriptWatcher } from './sources/transcripts.ts'
+import type { SubagentFile } from './sources/transcripts.ts'
 import { startOrcaSource } from './sources/orca.ts'
 
 const ORCA_DIR = join(homedir(), '.config', 'orca')
@@ -26,7 +28,7 @@ const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
-type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
+type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary }
 
 const EMPTY_ROWS: Rows = { runs: [], tasks: [], dispatches: [], gates: [], questions: [], approvals: [] }
 
@@ -54,6 +56,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let pickedRunId: string | null = null
   let lastFocused: string | null = null
   let quietMin = 3
+  let subagentTailMin = SUBAGENT_TAIL_MIN
   let cliPath = ''
   let openedAt = -Infinity
 
@@ -62,6 +65,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const files = new Map<string, Transcript>()
   const byPath = new Map<string, Transcript>()
   const subagents = new Map<string, SubagentMeta[]>()
+  const lister = new SubagentLister()
   // Where a Claude session's transcript was found, null without a hit. Searched once; an active
   // session is searched again until found.
   const located = new Map<string, string | null>()
@@ -89,7 +93,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   function track(key: string, path: string): Transcript {
     let t = files.get(key)
     if (!t) {
-      t = { key, path, tail: new JsonlTail(path), summary: emptySummary(), scanned: false }
+      t = { key, path, tail: new JsonlTail(path), summary: emptySummary() }
       files.set(key, t)
       byPath.set(path, t)
       read(t)
@@ -151,8 +155,19 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
   }
 
-  // A session is followed live while it has open work, its run is live (coordinators), or Orca
-  // reports it busy; anything else is read once.
+  const orcaBusy = (s: SessionInfo) =>
+    s.claudeSessionIds.some((cid) => { const st = source.states.get(cid)?.state; return st !== undefined && st !== 'done' })
+
+  // Records the session's subagents for the world and returns their files.
+  function scan(cid: string, transcriptPath: string): SubagentFile[] {
+    const found = lister.list(transcriptPath)
+    subagents.set(cid, found.map((f) => f.meta))
+    return found
+  }
+
+  // A session is followed live while it has open work, its run is live (coordinators), Orca
+  // reports it busy, or a subagent of it runs (a background subagent runs on while its chat is
+  // idle); anything else is read once.
   function activeSessions(w: World, now: number): Set<string> {
     const active = new Set<string>()
     for (const d of w.dispatches) {
@@ -160,9 +175,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
     for (const r of w.runs) if (r.coordinatorOrcaSessionId && isLive(w, r, now)) active.add(r.coordinatorOrcaSessionId)
     for (const s of w.sessions.values()) {
-      if (s.claudeSessionIds.some((cid) => { const st = w.orcaStates.get(cid)?.state; return st !== undefined && st !== 'done' })) {
-        active.add(s.orcaSessionId)
-      }
+      const running = s.claudeSessionIds.some((cid) => (w.subagents.get(cid) ?? []).some((m) => !m.finished && subagentHolds(m, now, 0)))
+      if (running || orcaBusy(s)) active.add(s.orcaSessionId)
     }
     return active
   }
@@ -204,11 +218,20 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
 
     refreshWorktrees(now)
+    // Every open chat's subagent metas are listed, as its subagents alone can make it an ad-hoc run;
+    // that costs a stat or two per chat and reads no transcript.
+    for (const s of sessions.values()) {
+      if (!s.open) continue
+      for (const cid of s.claudeSessionIds) {
+        const path = files.get(cid)?.path ?? locate(s, cid, orcaBusy(s))
+        if (path) scan(cid, path)
+      }
+    }
     const w = world()
     const active = activeSessions(w, now)
     // Every open chat is read from the database for the lineage; transcripts only for those in a
     // run or a live ad-hoc run.
-    const shown = transcriptSessions(w, now, lastWrite)
+    const shown = transcriptSessions(w, now, { subagentTailMin, lastWrite })
     const live = new Set<string>()
     for (const s of sessions.values()) {
       if (!shown.has(s.orcaSessionId)) continue
@@ -221,15 +244,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         }
         if (!t) continue
         if (on) live.add(cid)
-        if (!on && t.scanned) continue
-        t.scanned = true
-        const metas: SubagentMeta[] = []
-        for (const { meta, path } of listSubagents(t.path)) {
-          metas.push(meta)
+        for (const { meta, path } of scan(cid, t.path)) {
           track('sub:' + meta.agentId, path)
           if (on && !meta.finished) live.add('sub:' + meta.agentId)
         }
-        subagents.set(cid, metas)
       }
     }
     // Entering the watch catches up on what was written meanwhile; leaving it takes the last lines.
@@ -276,7 +294,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       lastFocused = focused
     }
     return buildSnapshot({ ...world(), pickedRunId: picked ?? pickedRunId }, Date.now(), {
-      quietMin, cliFound: findCli(cliPath) !== null, sendSupported: SEND_MODE.supported, error: orchError ?? sessionsError
+      quietMin, subagentTailMin, cliFound: findCli(cliPath) !== null, sendSupported: SEND_MODE.supported, error: orchError ?? sessionsError
     })
   }
 
@@ -324,14 +342,15 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   async function loadSettings(): Promise<void> {
-    const all = ((await orca.settings.get()) ?? {}) as { quietMinutes?: unknown; cliPath?: unknown }
+    const all = ((await orca.settings.get()) ?? {}) as { quietMinutes?: unknown; subagentRunMinutes?: unknown; cliPath?: unknown }
     if (typeof all.quietMinutes === 'number' && all.quietMinutes >= 1) quietMin = all.quietMinutes
+    subagentTailMin = typeof all.subagentRunMinutes === 'number' && all.subagentRunMinutes >= 0 ? all.subagentRunMinutes : SUBAGENT_TAIL_MIN
     cliPath = typeof all.cliPath === 'string' ? all.cliPath.trim() : ''
   }
 
   function find(runId: string, agentId: string): ActionTarget | null {
     const run = snapshot(runId).run
-    const row = liveRuns(world(), Date.now()).find((r) => r.row.id === runId)?.row
+    const row = liveRuns(world(), Date.now(), { subagentTailMin }).find((r) => r.row.id === runId)?.row
     const agent = run?.id === runId ? run.agents.find((a) => a.id === agentId) : undefined
     if (!run || !row || !agent) return null
     let transcriptPath: string | null = null

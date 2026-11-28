@@ -9,7 +9,7 @@ import type {
 const T0 = Date.UTC(2026, 10, 27, 10)
 const MIN = 60_000
 const NOW = T0 + 120 * MIN
-const OPTS = { quietMin: 3, cliFound: true, sendSupported: true, error: null }
+const OPTS = { quietMin: 3, subagentTailMin: 10, cliFound: true, sendSupported: true, error: null }
 
 function world(over: Partial<World> = {}): World {
   return {
@@ -85,7 +85,7 @@ test('live: open coordinator, every task terminal, transcript activity 30 min ag
 
 test('live: open coordinator, every task terminal, a subagent wrote 30 min ago', () => {
   const w = oneWorker({ taskStatus: 'completed', dispatchStatus: 'completed' })
-  w.subagents.set('cA', [{ agentId: 'x', agentType: 'Explore', description: 'search', toolUseId: 'tu', spawnDepth: 1, finished: false }])
+  w.subagents.set('cA', [{ agentId: 'x', agentType: 'Explore', description: 'search', toolUseId: 'tu', spawnDepth: 1, finished: false, lastWriteAt: null }])
   w.transcripts.set('sub:x', tx('Haiku', NOW - 30 * MIN))
   assert.equal(isLive(w, w.runs[0], NOW), true)
 })
@@ -294,7 +294,7 @@ test('agent times, cache hit and cost come from dispatches and usage', () => {
 test('a finished subagent does not keep its parent Working', () => {
   const w = oneWorker({ lastAt: NOW - 10 * MIN })
   w.orcaStates.set('cA', state('working'))
-  w.subagents.set('cA', [{ agentId: 'x', agentType: 'Explore', description: 'search', toolUseId: 'tu-x', spawnDepth: 1, finished: true }])
+  w.subagents.set('cA', [{ agentId: 'x', agentType: 'Explore', description: 'search', toolUseId: 'tu-x', spawnDepth: 1, finished: true, lastWriteAt: null }])
   w.transcripts.set('sub:x', tx('Haiku', NOW - 30_000))
   const agents = buildSnapshot(w, NOW, OPTS).run!.agents
   assert.equal(agent(agents, 's:x').status, 'done')
@@ -305,8 +305,8 @@ test('a finished subagent does not keep its parent Working', () => {
 test('a nested subagent fails on an errored tool result in its spawning subagent\'s transcript', () => {
   const w = oneWorker({ lastAt: NOW - 10_000 })
   w.subagents.set('cA', [
-    { agentId: 'x', agentType: 'Plan', description: 'planner', toolUseId: 'tu-x', spawnDepth: 1, finished: false },
-    { agentId: 'y', agentType: 'Explore', description: 'search', toolUseId: 'tu-y', spawnDepth: 2, finished: false }
+    { agentId: 'x', agentType: 'Plan', description: 'planner', toolUseId: 'tu-x', spawnDepth: 1, finished: false, lastWriteAt: null },
+    { agentId: 'y', agentType: 'Explore', description: 'search', toolUseId: 'tu-y', spawnDepth: 2, finished: false, lastWriteAt: null }
   ])
   w.transcripts.set('sub:x', tx('Opus', NOW - 10_000, { spawnedToolUseIds: ['tu-y'], erroredToolUseIds: ['tu-y'] }))
   w.transcripts.set('sub:y', tx('Haiku', NOW - 20_000))
@@ -350,7 +350,7 @@ test('a run with no tasks yet does not show its coordinator done', () => {
 test('snapshot of the mockup run has 9 agents in the mockup order', () => {
   const fresh = NOW - 10_000
   const sub = (agentId: string, description: string, finished: boolean): SubagentMeta =>
-    ({ agentId, agentType: 'general-purpose', description, toolUseId: 'tu-' + agentId, spawnDepth: 1, finished })
+    ({ agentId, agentType: 'general-purpose', description, toolUseId: 'tu-' + agentId, spawnDepth: 1, finished, lastWriteAt: null })
   const names: Record<string, string> = { api: 'api-export', ui: 'ui-export-button', mig: 'migrations', seed: 'seed-data', docs: 'docs', e2e: 'e2e' }
   const order = ['api', 'ui', 'mig', 'seed', 'docs', 'e2e']
   const w = world({
@@ -528,10 +528,10 @@ test('transcriptSessions: every run\'s chats, and the members of ad-hoc runs tha
   const old = NOW - 2 * 60 * MIN
   const ended = oneWorker({ coordinatorOpen: false, taskStatus: 'completed', dispatchStatus: 'completed', lastAt: old })
   const w = { ...idle, runs: ended.runs, dispatches: ended.dispatches }
-  assert.deepEqual([...transcriptSessions(w, NOW, () => old)].sort(), ['s-A', 'sC'])
-  assert.deepEqual([...transcriptSessions(w, NOW, (id) => (id === 'sK' ? NOW - MIN : null))].sort(), ['s-A', 'sC', 'sK', 'sT'])
+  assert.deepEqual([...transcriptSessions(w, NOW, { lastWrite: () => old })].sort(), ['s-A', 'sC'])
+  assert.deepEqual([...transcriptSessions(w, NOW, { lastWrite: (id) => (id === 'sK' ? NOW - MIN : null) })].sort(), ['s-A', 'sC', 'sK', 'sT'])
   const busy = { ...w, orcaStates: new Map([['cK', state('working')]]) }
-  assert.deepEqual([...transcriptSessions(busy, NOW, () => null)].sort(), ['s-A', 'sC', 'sK', 'sT'])
+  assert.deepEqual([...transcriptSessions(busy, NOW, { lastWrite: () => null })].sort(), ['s-A', 'sC', 'sK', 'sT'])
 })
 
 test("focusing a coordinator's worktree shows its run, not an ad-hoc run there", () => {
@@ -553,4 +553,69 @@ test('ad-hoc runs carry an activity feed from their sessions', () => {
   const run = buildSnapshot(adhocWorld({ childState: 'waiting' }), NOW, OPTS).run!
   assert.deepEqual(run.activity, [{ at: NOW - 20 * MIN, kind: 'needs', name: 'child', agentId: 'o:sK' }])
   assert.equal(agent(run.agents, 'o:sK').lastOutputAt, NOW - MIN)
+})
+
+// A plain chat sP (claude cP) in a folder workspace, with one subagent x; no run and no lineage.
+const subMeta = (finished: boolean, lastWriteAt: number | null): SubagentMeta =>
+  ({ agentId: 'x', agentType: 'search', description: 'iDoklad API', toolUseId: 'tu-x', spawnDepth: 1, finished, lastWriteAt })
+function subagentWorld(meta: SubagentMeta, over: { open?: boolean; chatState?: OrcaState['state'] } = {}): World {
+  const [id, info] = session('sP', ['cP'], over.open ?? true, 'folder:chats')
+  return world({
+    sessions: new Map([[id, { ...info, title: 'Invoice bot' }]]),
+    subagents: new Map([['cP', [meta]]]),
+    transcripts: new Map([['cP', tx('Opus', NOW - 12 * MIN)], ['sub:x', tx('Haiku', meta.lastWriteAt ?? NOW - 60 * MIN)]]),
+    orcaStates: new Map([['cP', state(over.chatState ?? 'done')]])
+  })
+}
+const runIds = (w: World, tailMin = 10) => buildSnapshot(w, NOW, { ...OPTS, subagentTailMin: tailMin }).runs.map((r) => r.id)
+
+test('subagent run: a chat with a running subagent is an ad-hoc run of the chat and its subagents', () => {
+  const s = buildSnapshot(subagentWorld(subMeta(false, NOW - MIN)), NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => [r.id, r.objective, r.adhoc]), [['adhoc:session:sP', 'Invoice bot', true]])
+  assert.deepEqual(s.run!.allowedActions, ['openChat', 'readOutput'])
+  assert.deepEqual(s.run!.agents.map((a) => [a.id, a.kind, a.name, a.parentId, a.status]), [
+    ['o:sP', 'session', 'Invoice bot', null, 'working'],
+    ['s:x', 'subagent', 'iDoklad API', 'o:sP', 'working']
+  ])
+  assert.equal(s.run!.agents[0].step, 'Waiting for subagent iDoklad API')
+})
+
+test('subagent run: it stays for the tail after the last subagent finished, then goes', () => {
+  assert.deepEqual(runIds(subagentWorld(subMeta(true, NOW - 9 * MIN))), ['adhoc:session:sP'])
+  assert.deepEqual(runIds(subagentWorld(subMeta(true, NOW - 11 * MIN))), [])
+  assert.deepEqual(runIds(subagentWorld(subMeta(true, NOW - 11 * MIN)), 15), ['adhoc:session:sP'])
+  const tail = buildSnapshot(subagentWorld(subMeta(true, NOW - 9 * MIN)), NOW, OPTS).run!
+  assert.deepEqual(tail.agents.map((a) => a.status), ['done', 'done'])
+})
+
+test('subagent run: a chat whose subagents finished long ago, or whose chat is closed, does not show', () => {
+  assert.deepEqual(runIds(subagentWorld(subMeta(true, NOW - 2 * 60 * MIN), { chatState: 'working' })), [])
+  // A meta that never says finished counts as running only while its transcript was written within the hour.
+  assert.deepEqual(runIds(subagentWorld(subMeta(false, NOW - 50 * MIN))), ['adhoc:session:sP'])
+  assert.deepEqual(runIds(subagentWorld(subMeta(false, NOW - 2 * 60 * MIN))), [])
+  assert.deepEqual(runIds(subagentWorld(subMeta(false, NOW - MIN), { open: false })), [])
+})
+
+test('subagent run: a session in a live orchestration run is not counted again', () => {
+  const run = oneWorker({ lastAt: NOW - MIN })
+  for (const sid of ['sC', 's-A']) {
+    const cid = run.sessions.get(sid)!.claudeSessionIds[0]
+    const w = { ...run, subagents: new Map([[cid, [subMeta(false, NOW - MIN)]]]) }
+    assert.deepEqual(runIds(w), ['r1'], sid)
+  }
+})
+
+test('subagent run: a lineage run member with subagents stays in its lineage run, which they keep live', () => {
+  const lineage = adhocWorld({ childState: 'done', lastAt: NOW - 2 * 60 * MIN })
+  assert.deepEqual(runIds(lineage), [])
+  const w = { ...lineage, subagents: new Map([['cT', [subMeta(false, NOW - MIN)]]]) }
+  const s = buildSnapshot(w, NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => r.id), ['adhoc:r::/w/top'])
+  assert.deepEqual(s.run!.agents.map((a) => [a.id, a.parentId]), [['o:sT', null], ['o:sK', 'o:sT'], ['s:x', 'o:sT']])
+})
+
+test('transcriptSessions: a chat that is a subagent run is read', () => {
+  const w = { ...subagentWorld(subMeta(false, NOW - MIN)), transcripts: new Map<string, TranscriptSummary>() }
+  assert.deepEqual([...transcriptSessions(w, NOW, {})], ['sP'])
+  assert.deepEqual([...transcriptSessions(subagentWorld(subMeta(true, NOW - 11 * MIN)), NOW, {})], [])
 })

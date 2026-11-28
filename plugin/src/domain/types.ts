@@ -33,7 +33,10 @@ export type SessionInfo = {
 // A Git worktree from `orca worktree list`, with its lineage parent. `createdBy` is the Orca session
 // id that `lineage.createdByTerminalHandle` names as `orca_session_id:<id>`, else null.
 export type WorktreeRow = { id: string; name: string; parentId: string | null; orchestrationRunId: string | null; createdBy: string | null }
-export type SubagentMeta = { agentId: string; agentType: string; description: string; toolUseId: string; spawnDepth: number; finished: boolean }
+export type SubagentMeta = {
+  agentId: string; agentType: string; description: string; toolUseId: string; spawnDepth: number; finished: boolean
+  lastWriteAt: number | null // mtime of the subagent's transcript, null when it has none yet
+}
 
 export type ModelUsage = { input: number; output: number; cacheRead: number; cacheCreation: number }
 export type Usage = Record<string, ModelUsage> // key: model family ('Opus', 'Sonnet', 'Haiku', 'Fable' or the raw id)
@@ -56,7 +59,7 @@ export type World = {
   gates: GateRow[]; questions: QuestionRow[]; approvals: ApprovalRow[]
   sessions: Map<string, SessionInfo>                 // by Orca session id
   transcripts: Map<string, TranscriptSummary>        // by Claude session id, or `sub:<agentId>`
-  subagents: Map<string, SubagentMeta[]>             // by parent Claude session id
+  subagents: Map<string, SubagentMeta[]>             // by parent Claude session id; every open chat and run session
   orcaStates: Map<string, OrcaState>                 // by Claude session id
   worktrees: WorktreeRow[]                           // empty without a CLI
   focusedWorkspaceId: string | null                 // see the note above RunRow
@@ -82,7 +85,7 @@ export type AgentView = {
 }
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
-  adhoc: boolean                   // built from worktree lineage, not an orchestration run; id `adhoc:<worktreeId>`
+  adhoc: boolean                   // not an orchestration run: worktree lineage (`adhoc:<worktreeId>`) or a chat's subagents (`adhoc:session:<orcaSessionId>`)
   allowedActions: ActionName[] | null // the only actions the worker takes on this run's agents; null: every action
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]

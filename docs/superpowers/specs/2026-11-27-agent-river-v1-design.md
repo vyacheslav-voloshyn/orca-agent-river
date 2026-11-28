@@ -116,7 +116,8 @@ count only for its current run.
 The dropdown lists live runs, Needs-you runs first. When the active workspace has no live run, the
 panel shows the live run that most recently needed the user, else the most recently active one; with
 no live run at all it shows an empty state ("No live runs. Start a coordinator and its workers appear
-here."). Plain Claude sessions without an orchestration run are out of scope for v1.
+here."). Plain Claude sessions without an orchestration run were out of scope for v1; since 1.1.2 a
+plain chat that runs subagents is an ad-hoc run (see "Ad-hoc runs from a chat's subagents").
 
 A coordinator without a session to read (a terminal coordinator, or a null or stale id) has no idle
 signal. It shows Done by the rule above; Needs you only for a pending gate no worker node holds;
@@ -530,3 +531,49 @@ ended run `run_47f05dedb05a`. Run again with only `run_ce879f4d1906` live, it fi
 root `30dc69e9` (brainstorm-v1), branch `e161828c` (agent-river-v1); `e449f9b5` and the `ar11-*`
 worktrees stay in the live run. Whether it shows depends on the activity rule. Not checked in the
 loaded plugin.
+
+## Ad-hoc runs from a chat's subagents (2026-11-28, 1.1.2)
+
+Status: decided by the author (variant A) and built: `subagentRuns`, `subagentHolds` and
+`runSessions` in `plugin/src/domain/adhoc.ts`, `liveRuns` in `plugin/src/domain/runs.ts`,
+`SubagentLister` in `plugin/src/sources/transcripts.ts`.
+
+A plain Claude chat that runs subagents (Agent or Task tool), with no orchestration run and no child
+worktrees, was in no run. Such a chat is now an ad-hoc run of one session.
+
+**Members and tree.** An open Claude chat (a row in `agent_session_tabs`, at least one Claude session
+id) that some subagent holds. Root: the chat, named and titled by its `conversationName`; branches:
+its subagents, nested by `buildSessionTree` as in the other runs. Any workspace counts, a folder
+workspace too, and no CLI or lineage is needed. Run id `adhoc:session:<orcaSessionId>`, since many
+chats share one folder workspace. `RunView.adhoc` is true, so the dropdown marks it `ad-hoc`;
+actions are `ADHOC_ACTIONS` (Open chat, Read output).
+
+**Liveness.** A subagent holds its chat while it runs and for `subagentRunMinutes` (setting,
+default 10) after it finished; its end is its transcript's mtime. Some metas never say `finished`:
+on 2026-11-28, 28 of the 246 under the author's `~/.claude/projects`, their transcripts ending
+mid-turn, as after an interrupted or killed session. So an unfinished meta holds only while its
+transcript was written in the last 60 minutes (`ACTIVITY_WINDOW_MS`). The run is live exactly while some subagent holds the chat;
+the chat's own writes do not extend it. Status follows the session rules: an idle chat with a
+running subagent is Working ("Waiting for subagent <name>") or Quiet; idle in the tail it is Done.
+
+**Dedup.** A session that a live orchestration run uses as coordinator or assignee
+(`runSessions`), or that is a member of any lineage ad-hoc run (live or not), is not made a subagent
+run. A lineage member's held subagents make its lineage run live instead (`isAdhocLive`), so a
+lineage root with subagents stays one run and a chat does not switch between run ids when its
+transcripts start being read.
+
+**Cost.** `SubagentMeta.lastWriteAt` is the subagent transcript's mtime. Every 2 s the worker
+lists `subagents/` for every open Claude chat through `SubagentLister`: one stat of the folder when
+its mtime is unchanged, plus a stat of each finished subagent's `.meta.json`; otherwise a `readdir`,
+the `.meta.json` of every subagent that is running or whose meta moved, and a stat of its `.jsonl`.
+A finished meta is read again when it moves because Claude Code rewrites it in place, without
+`finished`, when the subagent is resumed (SendMessage); checked live on 2026-11-28. No transcript is
+parsed until the chat is a live run (`transcriptSessions`). A session holding a running subagent
+is active, so its main and subagent transcripts are watched while the chat itself idles (background
+subagents).
+
+**Live check, 2026-11-28.** Worktree plugin dev-loaded, `river.snapshot` over `plugin dev request`:
+the iDoklad chat (`ad3d81e9-fb78-43be-b39d-dd8c06425e4f`, workspace `969a28d7-…::/home/amsi/chats`, no lineage children)
+showed as `adhoc:session:ad3d81e9-…` titled by its chat, with two running and three finished
+subagents. The building chat, a member of the brainstorm-v1 lineage run, got no run of its own;
+its running subagent nested under it in the lineage run.

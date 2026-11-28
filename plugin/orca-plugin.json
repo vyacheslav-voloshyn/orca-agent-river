@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-river",
   "name": "Agent River",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Every live Orca orchestration run as a tree of coordinator, workers and subagents, with status, current step and tokens.",
   "license": "MIT",
   "repository": "https://github.com/vyacheslav-voloshyn/orca-agent-river",
@@ -63,6 +63,7 @@
     "events": [{ "on": "agent.status.changed" }, { "on": "workspace.changed" }],
     "settings": [
       { "key": "quietMinutes", "title": "Quiet after (minutes)", "type": "integer", "default": 3, "minimum": 1, "maximum": 60 },
+      { "key": "subagentRunMinutes", "title": "Keep a chat's subagent run after its last subagent (minutes)", "type": "integer", "default": 10, "minimum": 0, "maximum": 120 },
       { "key": "cliPath", "title": "Orca CLI path (optional)", "type": "string", "default": "" }
     ]
   },

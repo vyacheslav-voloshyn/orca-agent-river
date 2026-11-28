@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { JsonlTail, listSubagents, tailText } from './transcripts.ts'
+import { JsonlTail, listSubagents, SubagentLister, tailText } from './transcripts.ts'
 import { STEP_READ_CAP, STEP_WINDOWS, stepsFromTail } from '../domain/transcript.ts'
 
 function tempDir(t: { after: (fn: () => void) => void }): string {
@@ -104,15 +104,44 @@ test('listSubagents reads meta files next to the transcript', (t) => {
   const found = listSubagents(transcript).sort((a, b) => a.meta.agentId.localeCompare(b.meta.agentId))
   assert.deepEqual(found, [
     {
-      meta: { agentId: 'aaa', agentType: 'general-purpose', description: 'Scan repo', toolUseId: 'toolu_1', spawnDepth: 1, finished: true },
+      meta: { agentId: 'aaa', agentType: 'general-purpose', description: 'Scan repo', toolUseId: 'toolu_1', spawnDepth: 1, finished: true, lastWriteAt: statSync(join(sub, 'agent-aaa.jsonl')).mtimeMs },
       path: join(sub, 'agent-aaa.jsonl'),
+      metaMtimeMs: statSync(join(sub, 'agent-aaa.meta.json')).mtimeMs,
     },
     {
-      meta: { agentId: 'bbb', agentType: 'Explore', description: 'Find', toolUseId: 'toolu_2', spawnDepth: 2, finished: false },
+      meta: { agentId: 'bbb', agentType: 'Explore', description: 'Find', toolUseId: 'toolu_2', spawnDepth: 2, finished: false, lastWriteAt: null },
       path: join(sub, 'agent-bbb.jsonl'),
+      metaMtimeMs: statSync(join(sub, 'agent-bbb.meta.json')).mtimeMs,
     },
   ])
   assert.deepEqual(listSubagents(join(dir, 'other.jsonl')), [])
+})
+
+test('SubagentLister reads a running subagent again, and a finished one only when its meta moves', (t) => {
+  const dir = tempDir(t)
+  const transcript = join(dir, 'sess-1.jsonl')
+  const sub = join(dir, 'sess-1', 'subagents')
+  mkdirSync(sub, { recursive: true })
+  const meta = (finished: boolean) => JSON.stringify({ agentType: 'search', description: 'd', toolUseId: 't', spawnDepth: 1, finished })
+  writeFileSync(join(sub, 'agent-aaa.meta.json'), meta(true))
+  writeFileSync(join(sub, 'agent-bbb.meta.json'), meta(false))
+  // Whole seconds, so setting the same time again gives the same mtime.
+  const aaa = join(sub, 'agent-aaa.meta.json')
+  const was = new Date(Date.UTC(2026, 10, 28, 10))
+  utimesSync(aaa, was, was)
+  const lister = new SubagentLister()
+  const state = () => lister.list(transcript).map((f) => [f.meta.agentId, f.meta.finished]).sort()
+  assert.deepEqual(state(), [['aaa', true], ['bbb', false]])
+  // A finished meta is kept from the first read; a running one is read again on every call.
+  writeFileSync(aaa, '{not json')
+  utimesSync(aaa, was, was)
+  writeFileSync(join(sub, 'agent-bbb.meta.json'), meta(true))
+  assert.deepEqual(state(), [['aaa', true], ['bbb', true]])
+  // A resumed subagent: Claude Code rewrites its meta in place without `finished`.
+  writeFileSync(aaa, meta(false))
+  utimesSync(aaa, was, new Date(was.getTime() + 5000))
+  assert.deepEqual(state(), [['aaa', false], ['bbb', true]])
+  assert.deepEqual(new SubagentLister().list(join(dir, 'other.jsonl')), [])
 })
 
 test('tailText returns the last complete lines within maxBytes', (t) => {

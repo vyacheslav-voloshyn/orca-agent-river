@@ -4,16 +4,16 @@ import type {
 import { buildActivity } from './activity.ts'
 import { deriveStatus, gateAsk } from './status.ts'
 import type { StatusInput, StatusResult } from './status.ts'
-import { ADHOC_ACTIONS, adhocRuns } from './adhoc.ts'
+import { ADHOC_ACTIONS, adhocRuns, holdsSubagents, runSessions, SUBAGENT_TAIL_MIN, subagentRuns } from './adhoc.ts'
 import type { AdhocRun } from './adhoc.ts'
 import { buildSessionTree, buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
+import { ACTIVITY_WINDOW_MS } from './time.ts'
 import { rateKPerMin } from './transcript.ts'
 import { costUsd, shownTokens, sumUsage, totalShown } from './usage.ts'
 
-export type SnapshotOptions = { quietMin: number; cliFound: boolean; sendSupported: boolean; error: SnapshotError | null }
+export type SnapshotOptions = { quietMin: number; subagentTailMin: number; cliFound: boolean; sendSupported: boolean; error: SnapshotError | null }
 
-const ACTIVITY_WINDOW_MS = 60 * 60_000
 const MODEL_ORDER = ['Opus', 'Sonnet', 'Haiku']
 
 const taskOpen = (status: string) => status !== 'completed' && status !== 'failed'
@@ -38,9 +38,11 @@ export function isLive(world: World, run: RunRow, now: number): boolean {
 export type LastWrite = (orcaSessionId: string) => number | null
 
 // Every member of an ad-hoc run has its chat open, so an open chat alone is no sign of work: the
-// run is live while a member is busy in Orca or wrote its transcript within the activity window.
-export function isAdhocLive(world: World, adhoc: AdhocRun, now: number, lastWrite: LastWrite = () => null): boolean {
+// run is live while a member is busy in Orca, wrote its transcript within the activity window, or
+// holds a subagent (subagentHolds).
+export function isAdhocLive(world: World, adhoc: AdhocRun, now: number, tailMs: number, lastWrite: LastWrite = () => null): boolean {
   const ids = adhoc.members.map((m) => m.orcaSessionId)
+  if (ids.some((id) => holdsSubagents(world, id, now, tailMs))) return true
   const busy = ids.some((id) => {
     const state = newestState(world, world.sessions.get(id)?.claudeSessionIds ?? [])?.state
     return state !== undefined && state !== 'done'
@@ -54,29 +56,38 @@ export function isAdhocLive(world: World, adhoc: AdhocRun, now: number, lastWrit
 // stand-in row (see adhocRow).
 export type LiveRun = { row: RunRow; adhoc: AdhocRun | null }
 
-export function liveRuns(world: World, now: number, lastWrite?: LastWrite): LiveRun[] {
+export type LiveOptions = { subagentTailMin?: number; lastWrite?: LastWrite }
+
+// Orchestration runs, then lineage ad-hoc runs, then chats that are ad-hoc runs through their
+// subagents alone. A session that a live run or any lineage run holds is not made a subagent run, so
+// a lineage member's subagents keep its lineage run live instead.
+export function liveRuns(world: World, now: number, opts: LiveOptions = {}): LiveRun[] {
+  const tailMs = (opts.subagentTailMin ?? SUBAGENT_TAIL_MIN) * 60_000
   const live = world.runs.filter((r) => isLive(world, r, now))
+  const liveIds = new Set(live.map((r) => r.id))
+  const lineage = adhocRuns(world, liveIds)
+  const taken = runSessions(world, liveIds)
+  for (const a of lineage) for (const m of a.members) taken.add(m.orcaSessionId)
   return [
     ...live.map((row) => ({ row, adhoc: null })),
-    ...adhocRuns(world, new Set(live.map((r) => r.id)))
-      .filter((a) => isAdhocLive(world, a, now, lastWrite))
+    ...[...lineage.filter((a) => isAdhocLive(world, a, now, tailMs, opts.lastWrite)), ...subagentRuns(world, taken, now, tailMs)]
       .map((a) => ({ row: adhocRow(world, a, now), adhoc: a }))
   ]
 }
 
 // The Orca sessions whose transcripts the worker reads: every run's coordinator and assignees, as
 // a run's liveness comes from its transcripts, and the members of live ad-hoc runs. An ad-hoc run's
-// transcripts are not read until it is live, so `lastWrite` tells a recent write without them.
-export function transcriptSessions(world: World, now: number, lastWrite: LastWrite): Set<string> {
+// transcripts are not read until it is live, so `lastWrite` and the subagent metas tell it without them.
+export function transcriptSessions(world: World, now: number, opts: LiveOptions): Set<string> {
   const ids = new Set<string>()
   for (const r of world.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
   for (const d of world.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
-  for (const { adhoc } of liveRuns(world, now, lastWrite)) for (const m of adhoc?.members ?? []) ids.add(m.orcaSessionId)
+  for (const { adhoc } of liveRuns(world, now, opts)) for (const m of adhoc?.members ?? []) ids.add(m.orcaSessionId)
   return ids
 }
 
 export function buildSnapshot(world: World, now: number, opts: SnapshotOptions): Snapshot {
-  const built = liveRuns(world, now).map(({ row, adhoc }) => buildRun(world, row, now, opts.quietMin, adhoc))
+  const built = liveRuns(world, now, { subagentTailMin: opts.subagentTailMin }).map(({ row, adhoc }) => buildRun(world, row, now, opts.quietMin, adhoc))
   built.sort((a, b) => b.lastActivity - a.lastActivity)
   const focused = world.focusedWorkspaceId
   const waiting = built.filter((b) => b.waitingSince !== null).sort((a, b) => b.waitingSince! - a.waitingSince!)
