@@ -1,8 +1,10 @@
 # orca-agent-river
 
+![Agent River in Orca's right sidebar: statuses changing, an agent selected with its last steps in the dock, and a switch between two runs](docs/media/demo.gif)
+
 An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents, plus ad-hoc runs of chats linked by worktree lineage: status, current step, tokens and quick actions per agent.
 
-Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
+Status: v1.1 (manifest version 1.1.0). Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
 
 ## What it shows
 
@@ -108,6 +110,7 @@ Runs `node --test` over `src/**/*.test.ts` and `panel/**/*.test.js`. Node 24 run
 - `src/sources/`: the two database readers, the transcript tail and watcher, Orca host events.
 - `src/worker.ts`, `src/actions.ts`, `src/cli.ts`: wiring, quick actions, CLI discovery.
 - `panel/`: html panel (Preact + htm, vendored), river geometry, fonts.
+- `assets/`: the catalog listing images named in `orca-plugin.json` (icon, cover, six screenshots in dark and light), composed from live panel captures of a staged demo run. `docs/media/demo.gif`: the demo above.
 - `docs/brief.md`: what we want and why. `docs/design/`: the mockups (`mockups/Flow.dc.html`, header from `mockups/RunsDropdown.dc.html`). `docs/research/`: research notes. `PRODUCT.md`: product context for design work.
 
 ## Third-party code

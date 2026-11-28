@@ -2,9 +2,54 @@
   "manifestVersion": 2,
   "id": "agent-river",
   "name": "Agent River",
-  "version": "0.1.0",
-  "description": "Every live orchestration run as a live tree of coordinator, workers and subagents, with status, current step and tokens.",
+  "version": "1.1.0",
+  "description": "Every live Orca orchestration run as a tree of coordinator, workers and subagents, with status, current step and tokens.",
   "license": "MIT",
+  "repository": "https://github.com/vyacheslav-voloshyn/orca-agent-river",
+  "homepage": "https://github.com/vyacheslav-voloshyn/orca-agent-river#readme",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Agent River panels on a dark background: a run tree with a decision gate card and the run dropdown, and an agent selected with its last steps in the dock."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/tree-dark.png",
+      "alt": "A run tree with Working, Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, dark theme.",
+      "caption": "Every run as a live tree",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/tree-light.png",
+      "alt": "A run tree with Working, Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, light theme.",
+      "caption": "Every run as a live tree",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshots/dock-dark.png",
+      "alt": "An agent selected in the run tree, with its last tool calls and messages listed in the dock below, dark theme.",
+      "caption": "The last steps of an agent",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/dock-light.png",
+      "alt": "An agent selected in the run tree, with its last tool calls and messages listed in the dock below, light theme.",
+      "caption": "The last steps of an agent",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshots/timeline-dark.png",
+      "alt": "The Timeline tab with each agent’s run time on a shared axis and details of the selected agent, dark theme.",
+      "caption": "Run time on one axis",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/timeline-light.png",
+      "alt": "The Timeline tab with each agent’s run time on a shared axis and details of the selected agent, light theme.",
+      "caption": "Run time on one axis",
+      "theme": "light"
+    }
+  ],
   "engines": { "orca": ">=1.4.277" },
   "execution": "trusted-worker",
   "pluginApi": 1,
