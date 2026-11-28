@@ -4,6 +4,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type {
   ActionRequest, RunRow, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World, WorktreeRow
 } from './domain/types.ts'
+import { adhocRuns } from './domain/adhoc.ts'
 import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
 import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
@@ -183,9 +184,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
 
     refreshWorktrees(now)
-    const active = activeSessions(world(), now)
+    const w = world()
+    const active = activeSessions(w, now)
+    // Every open chat is read from the database for the lineage; transcripts only for those in a
+    // run or an ad-hoc run.
+    const shown = new Set(adhocRuns(w).flatMap((a) => a.members.map((m) => m.orcaSessionId)))
+    for (const r of rows.runs) if (r.coordinatorOrcaSessionId) shown.add(r.coordinatorOrcaSessionId)
+    for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) shown.add(d.assigneeOrcaSessionId)
     const live = new Set<string>()
     for (const s of sessions.values()) {
+      if (!shown.has(s.orcaSessionId)) continue
       const on = active.has(s.orcaSessionId)
       for (const cid of s.claudeSessionIds) {
         let t = files.get(cid)

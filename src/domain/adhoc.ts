@@ -25,6 +25,8 @@ export function adhocRuns(world: Pick<World, 'runs' | 'dispatches' | 'sessions' 
   for (const d of world.dispatches) {
     if (!d.assigneeOrcaSessionId) continue
     inRuns.add(d.assigneeOrcaSessionId)
+    // A self-dispatch row's assignee is its creator, a coordinator, whose worktree stays.
+    if (d.creatorOrcaSessionId === d.assigneeOrcaSessionId) continue
     const ws = world.sessions.get(d.assigneeOrcaSessionId)?.workspaceId
     if (ws) cut.add(ws)
   }

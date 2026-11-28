@@ -477,3 +477,18 @@ test('orchestration runs are not ad-hoc', () => {
   assert.deepEqual(s.runs.map((r) => r.adhoc), [false])
   assert.equal(s.run!.adhoc, false)
 })
+
+test("focusing a coordinator's worktree shows its run, not an ad-hoc run there", () => {
+  const w = adhocWorld()
+  const s = buildSnapshot({
+    ...w,
+    runs: [runRow('r1', 'sC')],
+    tasks: [task('t-A', 'r1', 'api-export')],
+    dispatches: [dispatch('A', 'r1', 1)],
+    sessions: new Map([...w.sessions, session('sC', ['cC'], true, 'r::/w/top'), session('s-A', ['cA'])]),
+    transcripts: new Map([...w.transcripts, ['cC', tx('Opus', NOW - 30 * MIN)], ['cA', tx('Sonnet', NOW - 30 * MIN)]]),
+    focusedWorkspaceId: 'r::/w/top'
+  }, NOW, OPTS)
+  assert.deepEqual(s.runs.map((r) => r.id).sort(), ['adhoc:r::/w/top', 'r1'])
+  assert.equal(s.run!.id, 'r1')
+})

@@ -54,7 +54,8 @@ export function buildSnapshot(world: World, now: number, opts: SnapshotOptions):
   const waiting = built.filter((b) => b.waitingSince !== null).sort((a, b) => b.waitingSince! - a.waitingSince!)
   const shown =
     built.find((b) => b.view.id === world.pickedRunId) ??
-    (focused !== null ? built.find((b) => b.workspaceId === focused) : undefined) ??
+    // A coordinator's worktree can also be an ad-hoc run's top; the orchestration run wins it.
+    (focused !== null ? built.find((b) => b.workspaceId === focused && !b.view.adhoc) ?? built.find((b) => b.workspaceId === focused) : undefined) ??
     waiting[0] ??
     built[0]
   const runs: RunSummary[] = [...built]

@@ -107,3 +107,13 @@ test('a lineage cycle does not loop or repeat a member', () => {
   const ids = adhocRuns(w).flatMap((r) => r.members.map((m) => m.orcaSessionId)).sort()
   assert.deepEqual(ids, ['sa', 'sb', 'sc'])
 })
+
+test("a self-dispatch row on the coordinator does not cut the coordinator's worktree", () => {
+  const self = { ...dispatch('d1', 'r1', 'coord'), creatorOrcaSessionId: 'coord' }
+  const w = world(
+    [wt('top', null), wt('child', 'top')],
+    [chat('coord', 'top', 0), chat('t', 'top', 1), chat('k', 'child', 2)],
+    { runs: [run('r1', 'coord')], dispatches: [self] }
+  )
+  assert.deepEqual(shape(w)[0].members, [['t', null], ['k', 't']])
+})
