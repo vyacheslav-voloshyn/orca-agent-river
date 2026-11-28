@@ -9,9 +9,9 @@ const DB = 'orchestration.db'
 const LOOKBACK_MS = 48 * 60 * 60 * 1000
 
 export const REQUIRED: Record<string, string[]> = {
-  runs: ['id', 'objective', 'coordinator_handle', 'coordinator_orca_session_id', 'coordinator_orca_session_id_generation', 'consumer_generation', 'created_at', 'updated_at'],
+  runs: ['id', 'objective', 'coordinator_handle', 'coordinator_orca_session_id', 'coordinator_orca_session_id_generation', 'consumer_generation', 'legacy', 'created_at', 'updated_at'],
   tasks: ['id', 'run_id', 'parent_id', 'task_title', 'display_name', 'status', 'created_at', 'completed_at'],
-  dispatch_contexts: ['id', 'run_id', 'task_id', 'assignee_orca_session_id', 'creator_orca_session_id', 'creator_dispatch_id', 'follow_up_of_dispatch_id', 'status', 'created_at', 'dispatched_at', 'completed_at'],
+  dispatch_contexts: ['id', 'run_id', 'task_id', 'assignee_orca_session_id', 'creator_orca_session_id', 'creator_dispatch_id', 'follow_up_of_dispatch_id', 'retry_of_dispatch_id', 'status', 'created_at', 'dispatched_at', 'completed_at'],
   decision_gates: ['id', 'run_id', 'task_id', 'question', 'options', 'status'],
   question_threads: ['message_id', 'run_id', 'dispatch_id', 'status'],
   messages: ['id', 'payload', 'sequence']
@@ -69,9 +69,16 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 
 // The `cutoff` comparison uses unixepoch so both stored forms (`YYYY-MM-DD HH:MM:SS` and ISO) compare correctly.
 // `run_unbound` holds mail from terminals outside any Run; Orca does not treat it as a Run.
+// A chat coordinates only its current Run, as Orca's run-current decides (runsBoundToCoordinator in
+// run-lookup.ts): the newest non-legacy Run by rowid that names the chat at its current generation.
+// Binding a chat to a new Run leaves the older Run naming it, so the older one has no coordinator here.
+const CURRENT_COORDINATOR = (row: string) =>
+  `(${row}.legacy = 0 AND ${row}.coordinator_orca_session_id_generation = ${row}.consumer_generation)`
 const RUNS = `
   SELECT id, objective, coordinator_handle, created_at, updated_at,
-    CASE WHEN coordinator_orca_session_id_generation = consumer_generation THEN coordinator_orca_session_id END AS coordinator
+    CASE WHEN ${CURRENT_COORDINATOR('r')} AND NOT EXISTS (
+      SELECT 1 FROM runs n WHERE n.rowid > r.rowid AND n.coordinator_orca_session_id = r.coordinator_orca_session_id
+        AND ${CURRENT_COORDINATOR('n')}) THEN coordinator_orca_session_id END AS coordinator
   FROM runs r
   WHERE id <> 'run_unbound' AND (
     unixepoch(updated_at) >= :cutoff
@@ -82,7 +89,7 @@ const IN_RUNS = 'run_id IN (SELECT value FROM json_each(?))'
 const TASKS = `SELECT id, run_id, parent_id, COALESCE(task_title, display_name) AS title, status, created_at, completed_at
   FROM tasks WHERE ${IN_RUNS} ORDER BY created_at`
 const DISPATCHES = `SELECT id, run_id, task_id, assignee_orca_session_id, creator_orca_session_id, creator_dispatch_id,
-    follow_up_of_dispatch_id, status, created_at, dispatched_at, completed_at
+    follow_up_of_dispatch_id, retry_of_dispatch_id, status, created_at, dispatched_at, completed_at
   FROM dispatch_contexts WHERE ${IN_RUNS} ORDER BY created_at`
 const GATES = `SELECT id, run_id, task_id, question, options, status FROM decision_gates WHERE ${IN_RUNS}`
 const QUESTIONS = `SELECT message_id, run_id, dispatch_id, status FROM question_threads WHERE ${IN_RUNS}`
@@ -146,6 +153,7 @@ function toDispatch(r: Row): DispatchRow {
     id: r.id as string, runId: r.run_id as string, taskId: r.task_id as string,
     assigneeOrcaSessionId: str(r.assignee_orca_session_id), creatorOrcaSessionId: str(r.creator_orca_session_id),
     creatorDispatchId: str(r.creator_dispatch_id), followUpOfDispatchId: str(r.follow_up_of_dispatch_id),
+    retryOfDispatchId: str(r.retry_of_dispatch_id),
     status: r.status as DispatchStatus, createdAt: toMs(r.created_at as string) ?? 0,
     dispatchedAt: toMs(str(r.dispatched_at)), completedAt: toMs(str(r.completed_at))
   }

@@ -11,7 +11,7 @@ Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. T
 - **Timeline tab:** each agent's run time on a shared time axis.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
-A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
+A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. A chat that moved on to a newer run (`run-create`, `run-use`) coordinates only that one, as Orca's `run-current` decides; the older run keeps no coordinator chat. A rerun worker (`worker-start --retry-of`) shares one row with the attempts it replaced, showing the latest attempt's status, step and chat, and the tokens, cache reads and cost of all of them (an earlier attempt's subagents are not shown). Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
 
 ## Install
 
@@ -57,14 +57,14 @@ All CLI calls pass flags as `--name=value` and add `--json`.
 | Open worktree | coordinator and workers | host `workspace.open` |
 | Read output | live or failed agents, every subagent | workers: `orchestration worker-read --dispatch=<id>`, paged; subagents and coordinators: the transcript tail. Shown as text, at most 64 KiB, within about 18 s; past that the transcript tail is used |
 | Stop | live workers, after a confirm in the panel | `orchestration worker-stop --dispatch=<id>` |
-| Retry | failed workers | `orchestration send --to=run:<id> --from=plugin:agent-river` with `Retry task <title> (dispatch <id>)`; the coordinator re-dispatches |
+| Retry | failed workers | `orchestration send --to=run:<id> --from=run:<id>` with `Retry task <title> (dispatch <id>)`; the coordinator re-dispatches |
 | Merge | done workers | the same send with `Merge <worker> into the run branch`; the plugin runs no git writes |
 | Review diff | done workers | `file open-changed --worktree=id:<repoId>::<path> --mode=diff --focus`. A folder workspace (`folder:<uuid>`) is not a Git worktree and has no diff |
-| Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=plugin:agent-river`, else `--to=run:<id>` |
+| Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=run:<id>`, else `--to=run:<id>` |
 | Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's terminal coordinator handle; Orca refuses a sender not bound to the gate's run and a chat coordinator named by its session id. A gate that changed since the panel drew it is refused. A chat-coordinated run, or one with no coordinator known, gets Open chat on the card |
 | Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
 
-Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
+Retry, Merge and Reply send as the run's own mailbox (`--from=run:<id>`) with a subject starting `Agent River:` and a body ending `Sent by the user from the Agent River panel. Answer in this chat, not with orchestration reply.` Orca offers a `reply` under every such mail; a reply to a `run:` sender lands in that run's mailbox, which is the coordinator's own chat, and comes back with a new reply hint, so the body asks for the answer in the chat, where the user reads it. Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
 
 When a database cannot be read or lacks a column, the panel shows a banner instead of the tree (`Orca <version> changed <table>; tree unavailable.` with the missing columns, or `Cannot read <db>: <message>`), and the worker tries to open the database again every 30 s. The plugin worker cannot see Orca's version, so the banner usually reads `This Orca version changed <table>`. An agent whose transcript is not found shows `no transcript`; its place in the tree and its status still work.
 
