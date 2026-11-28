@@ -466,7 +466,9 @@ session id, no open-tab signal and no worktree for it from its databases; termin
 out.
 
 **Dedup against orchestration runs.** A worktree is cut out of the lineage when its `lineage` names
-an `orchestrationRunId`, or when it holds the assignee session of a dispatch in a read run. A cut
+an `orchestrationRunId`, or when it holds the assignee session of a dispatch in a read run (a
+self-dispatch row, creator equal to assignee, cuts nothing). When the focused worktree is both a
+run coordinator's and an ad-hoc run's top, the orchestration run is shown. A cut
 worktree's sessions are never members, and lineage edges through it are not followed: its
 children start their own trees. The coordinator's worktree is not cut; the coordinator session is
 excluded as a session, so another chat in the same worktree can still be a member. Every session
