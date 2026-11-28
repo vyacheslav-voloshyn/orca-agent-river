@@ -128,7 +128,9 @@ the top-level state folds live subagents in (`agent-lead-status-fold.ts:24-41`).
   ("Reading src/export/csv.ts", "Running pnpm test --filter export"), else the first line of the latest
   assistant text. For Needs you: the prompt or question itself.
 - **Tree**: coordinator from `runs.coordinator_orca_session_id`; workers from `dispatch_contexts`
-  (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, rows whose creator
+  (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, a retry
+  (`retry_of_dispatch_id`, `worker-start --retry-of`) folded into the attempt it replaces so a task
+  shows one row with the latest attempt's status, rows whose creator
   is their own assignee ignored, as the schema comments say: such a row only maps its id to the node
   holding that session); a pending gate on a task no worker node holds is shown on the coordinator;
   subagents from
@@ -145,6 +147,9 @@ follow-ups folded into it. In the author's data (83 dispatches, 72 sessions) a s
 by follow-ups, never by unrelated dispatches, so a node's usage is its whole transcript and no
 per-dispatch time windows are needed. If the builder meets a session shared by two non-follow-up
 dispatches, the later one becomes the node and the earlier one is shown done (designer's call).
+A retry runs in a new chat: the node takes the latest attempt's chat for its step, model, state and
+subagents, and adds the earlier attempts' transcript usage to its tokens. Orca lets a retry name only
+its task's latest settled attempt (`task-start-claim.ts`), so a retry chain is linear.
 
 A supported join also exists, for live sessions only: `agents.list` and `agent.status.changed` carry
 Claude's `sessionId`, and the event's `paneKey` (`structured-agent-session-<orcaSessionId>:…`) carries

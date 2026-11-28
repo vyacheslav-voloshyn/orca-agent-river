@@ -11,7 +11,7 @@ const LOOKBACK_MS = 48 * 60 * 60 * 1000
 export const REQUIRED: Record<string, string[]> = {
   runs: ['id', 'objective', 'coordinator_handle', 'coordinator_orca_session_id', 'coordinator_orca_session_id_generation', 'consumer_generation', 'created_at', 'updated_at'],
   tasks: ['id', 'run_id', 'parent_id', 'task_title', 'display_name', 'status', 'created_at', 'completed_at'],
-  dispatch_contexts: ['id', 'run_id', 'task_id', 'assignee_orca_session_id', 'creator_orca_session_id', 'creator_dispatch_id', 'follow_up_of_dispatch_id', 'status', 'created_at', 'dispatched_at', 'completed_at'],
+  dispatch_contexts: ['id', 'run_id', 'task_id', 'assignee_orca_session_id', 'creator_orca_session_id', 'creator_dispatch_id', 'follow_up_of_dispatch_id', 'retry_of_dispatch_id', 'status', 'created_at', 'dispatched_at', 'completed_at'],
   decision_gates: ['id', 'run_id', 'task_id', 'question', 'options', 'status'],
   question_threads: ['message_id', 'run_id', 'dispatch_id', 'status'],
   messages: ['id', 'payload', 'sequence']
@@ -82,7 +82,7 @@ const IN_RUNS = 'run_id IN (SELECT value FROM json_each(?))'
 const TASKS = `SELECT id, run_id, parent_id, COALESCE(task_title, display_name) AS title, status, created_at, completed_at
   FROM tasks WHERE ${IN_RUNS} ORDER BY created_at`
 const DISPATCHES = `SELECT id, run_id, task_id, assignee_orca_session_id, creator_orca_session_id, creator_dispatch_id,
-    follow_up_of_dispatch_id, status, created_at, dispatched_at, completed_at
+    follow_up_of_dispatch_id, retry_of_dispatch_id, status, created_at, dispatched_at, completed_at
   FROM dispatch_contexts WHERE ${IN_RUNS} ORDER BY created_at`
 const GATES = `SELECT id, run_id, task_id, question, options, status FROM decision_gates WHERE ${IN_RUNS}`
 const QUESTIONS = `SELECT message_id, run_id, dispatch_id, status FROM question_threads WHERE ${IN_RUNS}`
@@ -146,6 +146,7 @@ function toDispatch(r: Row): DispatchRow {
     id: r.id as string, runId: r.run_id as string, taskId: r.task_id as string,
     assigneeOrcaSessionId: str(r.assignee_orca_session_id), creatorOrcaSessionId: str(r.creator_orca_session_id),
     creatorDispatchId: str(r.creator_dispatch_id), followUpOfDispatchId: str(r.follow_up_of_dispatch_id),
+    retryOfDispatchId: str(r.retry_of_dispatch_id),
     status: r.status as DispatchStatus, createdAt: toMs(r.created_at as string) ?? 0,
     dispatchedAt: toMs(str(r.dispatched_at)), completedAt: toMs(str(r.completed_at))
   }

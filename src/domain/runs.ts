@@ -6,7 +6,7 @@ import type { StatusInput, StatusResult } from './status.ts'
 import { buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
 import { rateKPerMin } from './transcript.ts'
-import { addUsage, costUsd, shownTokens, totalShown } from './usage.ts'
+import { costUsd, shownTokens, sumUsage, totalShown } from './usage.ts'
 
 export type SnapshotOptions = { quietMin: number; cliFound: boolean; sendSupported: boolean; error: SnapshotError | null }
 
@@ -102,6 +102,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
     const sessionIds = node.kind === 'subagent' ? [] : claudeIds(node.orcaSessionId)
     const keys = node.subagent ? ['sub:' + node.subagent.meta.agentId] : sessionIds
     const t = transcripts(world, keys, now)
+    const usage = node.earlierSessionIds.reduce((u, s) => sumUsage(u, transcripts(world, claudeIds(s), now).usage), t.usage)
     const liveWorkers = (node.kind === 'coordinator' ? nodes : kids(node))
       .filter((c) => c.kind === 'worker' && !ended(views.get(c.id)!.status))
       .map((c) => views.get(c.id)!.name)
@@ -164,14 +165,14 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
     }
 
     lastOutput.set(node.id, t.newest?.lastOutputAt ?? null)
-    usageOf.set(node.id, t.usage)
+    usageOf.set(node.id, usage)
     views.set(node.id, {
       id: node.id, kind: node.kind, name, parentId: node.parentId, depth: node.depth,
       model: t.newest?.model ?? null, status: s.status, quietMin: s.quietMin, step: s.step, ask: s.ask,
       startedAt, endedAt,
       queuedMs: first && first.dispatchedAt !== null ? first.dispatchedAt - first.createdAt : null,
       waitingSince: s.status === 'needs' ? orca?.since ?? null : null,
-      tokens: totalShown(t.usage), cacheRead: t.cacheRead, cacheHitPct: t.cacheHitPct, costUsd: costUsd(t.usage),
+      tokens: totalShown(usage), cacheRead: t.cacheRead, cacheHitPct: t.cacheHitPct, costUsd: costUsd(usage),
       rateKPerMin: t.rate,
       transcript: t.found,
       dispatchId: last?.id ?? null,
@@ -181,7 +182,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
 
   const agents = nodes.map((n) => views.get(n.id)!)
   let total: Usage = {}
-  for (const u of usageOf.values()) for (const [family, m] of Object.entries(u)) total = addUsage(total, family, m)
+  for (const u of usageOf.values()) total = sumUsage(total, u)
   const rank = (m: string) => (MODEL_ORDER.includes(m) ? MODEL_ORDER.indexOf(m) : MODEL_ORDER.length)
   const byModel = Object.entries(total)
     .map(([model, m]) => ({ model, tokens: shownTokens(m) }))
@@ -232,7 +233,7 @@ function transcripts(world: World, keys: string[], now: number): Transcripts {
     if (!s) continue
     found = true
     if (!newest || (s.lastOutputAt ?? -Infinity) >= (newest.lastOutputAt ?? -Infinity)) newest = s
-    for (const [family, m] of Object.entries(s.usage)) usage = addUsage(usage, family, m)
+    usage = sumUsage(usage, s.usage)
     rate += rateKPerMin(s, now)
   }
   let cacheRead = 0

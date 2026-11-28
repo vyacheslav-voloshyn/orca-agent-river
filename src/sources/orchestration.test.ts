@@ -36,7 +36,7 @@ function run(db: DatabaseSync, id: string, over: Record<string, unknown> = {}): 
 function dispatch(db: DatabaseSync, id: string, runId: string, status: string, over: Record<string, unknown> = {}): void {
   insert(db, 'dispatch_contexts', {
     id, run_id: runId, task_id: `task-${id}`, assignee_orca_session_id: null, creator_orca_session_id: null,
-    creator_dispatch_id: null, follow_up_of_dispatch_id: null, status,
+    creator_dispatch_id: null, follow_up_of_dispatch_id: null, retry_of_dispatch_id: null, status,
     created_at: '2026-11-27 10:00:00', dispatched_at: null, completed_at: null, ...over
   })
 }
@@ -105,7 +105,7 @@ test('rows map to domain rows with UTC timestamps', () => {
   insert(db, 'tasks', { id: 'task_1', run_id: 'run_a', parent_id: null, task_title: null, display_name: 'Shown', status: 'dispatched', created_at: '2026-11-27 10:01:00', completed_at: null })
   dispatch(db, 'ctx_1', 'run_a', 'completed', {
     task_id: 'task_1', assignee_orca_session_id: 'w1', creator_orca_session_id: 'coord-run_a',
-    creator_dispatch_id: 'ctx_0', follow_up_of_dispatch_id: 'ctx_f',
+    creator_dispatch_id: 'ctx_0', follow_up_of_dispatch_id: 'ctx_f', retry_of_dispatch_id: 'ctx_r',
     created_at: '2026-11-27 10:02:00', dispatched_at: '2026-11-27 10:02:05', completed_at: '2026-11-27 10:30:00'
   })
   insert(db, 'decision_gates', { id: 'gate_1', run_id: 'run_a', task_id: 'task_1', question: 'Ship?', options: '["yes","no"]', status: 'pending' })
@@ -120,7 +120,7 @@ test('rows map to domain rows with UTC timestamps', () => {
   assert.deepEqual(world.tasks, [{ id: 'task_1', runId: 'run_a', parentId: null, title: 'Shown', status: 'dispatched', createdAt: Date.UTC(2026, 10, 27, 10, 1), completedAt: null }])
   assert.deepEqual(world.dispatches, [{
     id: 'ctx_1', runId: 'run_a', taskId: 'task_1', assigneeOrcaSessionId: 'w1', creatorOrcaSessionId: 'coord-run_a',
-    creatorDispatchId: 'ctx_0', followUpOfDispatchId: 'ctx_f', status: 'completed',
+    creatorDispatchId: 'ctx_0', followUpOfDispatchId: 'ctx_f', retryOfDispatchId: 'ctx_r', status: 'completed',
     createdAt: Date.UTC(2026, 10, 27, 10, 2), dispatchedAt: Date.UTC(2026, 10, 27, 10, 2, 5), completedAt: Date.UTC(2026, 10, 27, 10, 30)
   }])
   assert.deepEqual(world.gates, [{ id: 'gate_1', runId: 'run_a', taskId: 'task_1', question: 'Ship?', options: ['yes', 'no'], status: 'pending' }])

@@ -11,7 +11,7 @@ function d(id: string, minute: number, over: Partial<DispatchRow> = {}): Dispatc
   return {
     id, runId: 'r1', taskId: 't-' + id,
     assigneeOrcaSessionId: 's-' + id, creatorOrcaSessionId: 'sC',
-    creatorDispatchId: null, followUpOfDispatchId: null,
+    creatorDispatchId: null, followUpOfDispatchId: null, retryOfDispatchId: null,
     status: 'dispatched', createdAt: T0 + minute * 60_000, dispatchedAt: T0 + minute * 60_000, completedAt: null,
     ...over
   }
