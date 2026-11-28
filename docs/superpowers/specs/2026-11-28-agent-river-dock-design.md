@@ -55,7 +55,7 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
 
 ## As built
 
-- The coordinator row cannot be selected: clicking it clears the focus ("Show all"), as before the
+- The top row (the coordinator, or an ad-hoc run's first chat) cannot be selected: clicking it clears the focus ("Show all"), as before the
   dock. With the coordinator focused nothing is selected and the dock shows the feed.
 - Steps: up to 8, newest last. A tool step is the tool's name and its argument (`callStep` in
   `src/domain/steps.ts`, sharing the argument rules with the row's step text); an MCP tool shows as
