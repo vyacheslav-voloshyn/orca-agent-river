@@ -432,6 +432,22 @@ test('a retry folds the failed attempt into one row with the retry\'s status', (
   }
 })
 
+test('a retry back on its first chat counts that chat\'s tokens once', () => {
+  const w = world({
+    runs: [runRow('r1', 'sC')],
+    tasks: [task('t1', 'r1', 'flaky')],
+    dispatches: [
+      dispatch('A1', 'r1', 1, { taskId: 't1', assigneeOrcaSessionId: 's1', status: 'failed', completedAt: T0 + 5 * MIN }),
+      dispatch('A2', 'r1', 6, { taskId: 't1', assigneeOrcaSessionId: 's2', status: 'failed', completedAt: T0 + 9 * MIN, retryOfDispatchId: 'A1' }),
+      dispatch('A3', 'r1', 10, { taskId: 't1', assigneeOrcaSessionId: 's1', retryOfDispatchId: 'A2' })
+    ],
+    sessions: new Map([session('sC', ['cC']), session('s1', ['c1']), session('s2', ['c2'])]),
+    transcripts: new Map([['cC', tx('Opus', NOW - MIN)], ['c1', tx('Sonnet', NOW - MIN, {}, 1000)], ['c2', tx('Sonnet', NOW - 20 * MIN, {}, 2000)]])
+  })
+  const workers = buildSnapshot(w, NOW, OPTS).run!.agents.filter((a) => a.kind === 'worker')
+  assert.deepEqual(workers.map((a) => [a.id, a.tokens]), [['d:A1', 3000]])
+})
+
 test('the run view carries its activity and each agent its last output time', () => {
   const lastAt = NOW - 10 * MIN
   const run = buildSnapshot(oneWorker({ lastAt }), NOW, OPTS).run!
