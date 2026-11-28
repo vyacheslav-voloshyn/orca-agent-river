@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stepText, textStep } from './steps.ts'
+import { callStep, stepText, textStep } from './steps.ts'
 
 const step = (name: string, input: unknown) => stepText({ name, input }, '/repo')
 
@@ -26,4 +26,15 @@ test('stepText cuts long steps to 80 characters', () => {
 
 test('textStep takes the first non-empty line', () => {
   assert.equal(textStep('\n\nFirst line\nsecond'), 'First line')
+})
+
+test('callStep names the tool and its argument', () => {
+  const call = (name: string, input: unknown) => callStep({ name, input }, '/repo')
+  assert.equal(call('Bash', { command: 'pnpm test --filter export\necho done' }), 'Bash pnpm test --filter export')
+  assert.equal(call('Edit', { file_path: '/repo/src/export/csv.ts' }), 'Edit src/export/csv.ts')
+  assert.equal(call('Read', { file_path: '/elsewhere/README.md' }), 'Read /elsewhere/README.md')
+  assert.equal(call('Agent', { description: 'api-export' }), 'Agent api-export')
+  assert.equal(call('mcp__github__get_pr', {}), 'github get_pr')
+  assert.equal(call('TodoWrite', { todos: [] }), 'TodoWrite')
+  assert.equal(call('constructor', {}), 'constructor')
 })

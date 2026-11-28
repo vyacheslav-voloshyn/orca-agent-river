@@ -431,3 +431,15 @@ test('a retry folds the failed attempt into one row with the retry\'s status', (
     assert.ok(!agents.some((a) => a.status === 'failed'), status)
   }
 })
+
+test('the run view carries its activity and each agent its last output time', () => {
+  const lastAt = NOW - 10 * MIN
+  const run = buildSnapshot(oneWorker({ lastAt }), NOW, OPTS).run!
+  assert.equal(agent(run.agents, 'd:A').lastOutputAt, lastAt)
+  assert.deepEqual(run.activity.map((e) => [e.kind, e.name, e.agentId]), [
+    ['quiet', 'Coordinator', 'c:r1'],
+    ['quiet', 'api-export', 'd:A'],
+    ['dispatched', 'api-export', 'd:A'],
+  ])
+  assert.equal(run.activity[0].at, lastAt + OPTS.quietMin * MIN)
+})

@@ -91,7 +91,12 @@ const TASKS = `SELECT id, run_id, parent_id, COALESCE(task_title, display_name) 
 const DISPATCHES = `SELECT id, run_id, task_id, assignee_orca_session_id, creator_orca_session_id, creator_dispatch_id,
     follow_up_of_dispatch_id, retry_of_dispatch_id, status, created_at, dispatched_at, completed_at
   FROM dispatch_contexts WHERE ${IN_RUNS} ORDER BY created_at`
-const GATES = `SELECT id, run_id, task_id, question, options, status FROM decision_gates WHERE ${IN_RUNS}`
+// The gate times only feed the activity list, so a table without them reads as null, not as a schema error.
+const GATES = (has: (column: string) => boolean) => {
+  const opt = (c: string) => (has(c) ? c : `NULL AS ${c}`)
+  return `SELECT id, run_id, task_id, question, options, status, ${opt('created_at')}, ${opt('resolved_at')}
+  FROM decision_gates WHERE ${IN_RUNS}`
+}
 const QUESTIONS = `SELECT message_id, run_id, dispatch_id, status FROM question_threads WHERE ${IN_RUNS}`
 // Approvals live in Orca's own stop reports (msg_stop_ ids). Rows of active dispatches come in sequence
 // order; openApprovals keeps the ones whose id Orca derived from the payload, then the newest per approval.
@@ -108,9 +113,10 @@ export function openOrchestration(path: string): Opened<OrchestrationReader> {
   if (!opened.ok) return opened
   const { db } = opened
   const changed = dataVersionWatch(db)
+  const gateColumns = new Set(db.prepare('PRAGMA table_info(decision_gates)').all().map((c) => c.name))
   const q = {
     runs: db.prepare(RUNS), tasks: db.prepare(TASKS), dispatches: db.prepare(DISPATCHES),
-    gates: db.prepare(GATES), questions: db.prepare(QUESTIONS), approvals: db.prepare(APPROVALS)
+    gates: db.prepare(GATES((c) => gateColumns.has(c))), questions: db.prepare(QUESTIONS), approvals: db.prepare(APPROVALS)
   }
   return {
     ok: true,
@@ -162,7 +168,8 @@ function toDispatch(r: Row): DispatchRow {
 function toGate(r: Row): GateRow {
   return {
     id: r.id as string, runId: r.run_id as string, taskId: r.task_id as string, question: r.question as string,
-    options: parseOptions(r.options), status: r.status as GateRow['status']
+    options: parseOptions(r.options), status: r.status as GateRow['status'],
+    createdAt: toMs(str(r.created_at)), resolvedAt: toMs(str(r.resolved_at))
   }
 }
 

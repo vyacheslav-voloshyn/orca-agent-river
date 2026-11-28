@@ -5,7 +5,7 @@ import type {
   ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World
 } from './domain/types.ts'
 import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
-import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
+import { applyEntry, emptySummary, parseLine, recentSteps } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
@@ -22,6 +22,8 @@ const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
+// The dock's steps come from this much of the agent's transcript end, read on request only.
+const STEPS_BYTES = 64 * 1024
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
 type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
@@ -315,6 +317,18 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         return { ok: false, error: 'Malformed action request.' }
       }
       return act(r as ActionRequest).catch((err: unknown) => ({ ok: false, error: messageOf(err) }))
+    }),
+    orca.panels.handle('river.agentSteps', (input: unknown) => {
+      const r = input as { runId?: unknown; agentId?: unknown } | null
+      if (!r || typeof r.runId !== 'string' || typeof r.agentId !== 'string') return { steps: [] }
+      const path = find(r.runId, r.agentId)?.transcriptPath
+      if (!path) return { steps: [] }
+      try {
+        return { steps: recentSteps(tailText(path, STEPS_BYTES).split('\n')) }
+      } catch (err) {
+        orca.log(`agentSteps: ${messageOf(err)}`)
+        return { steps: [] }
+      }
     }),
     orca.commands.register('agentRiver.open', async () => {
       const cli = findCli(cliPath)

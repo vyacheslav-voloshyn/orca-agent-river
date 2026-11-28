@@ -20,7 +20,10 @@ export type DispatchRow = {
   creatorDispatchId: string | null; followUpOfDispatchId: string | null; retryOfDispatchId: string | null
   status: DispatchStatus; createdAt: number; dispatchedAt: number | null; completedAt: number | null
 }
-export type GateRow = { id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout' }
+export type GateRow = {
+  id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout'
+  createdAt: number | null; resolvedAt: number | null // null when the table lacks the column
+}
 export type QuestionRow = { messageId: string; runId: string; dispatchId: string; status: 'pending' | 'answered' | 'closed' }
 export type ApprovalRow = { approvalId: string; dispatchId: string; title: string; detail: string | null }
 export type SessionInfo = { orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean } // workspaceId: see the note above RunRow
@@ -68,13 +71,22 @@ export type AgentView = {
   transcript: boolean
   dispatchId: string | null        // latest dispatch of the folded node; actions target it
   workspaceId: string | null; orcaSessionId: string | null  // workspaceId: see the note above RunRow
+  lastOutputAt: number | null      // newest transcript line; the panel asks for the steps again when it moves
 }
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]
   agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
+  activity: ActivityEvent[]        // newest first, at most 10
 }
+// name: the worker or agent, or the gate's question. agentId: the node the event belongs to, if any.
+export type ActivityEvent = {
+  at: number; kind: 'dispatched' | 'done' | 'failed' | 'needs' | 'gateOpened' | 'gateResolved' | 'quiet'
+  name: string; agentId: string | null
+}
+// One line of the dock's step list. error: a failed tool result's first line.
+export type Step = { at: number; kind: 'tool' | 'text' | 'error'; text: string }
 export type RunSummary = { id: string; objective: string; waitingCount: number; workingCount: number; tokens: number }
 export type SnapshotError =
   | { kind: 'schema'; db: string; missing: string[]; orcaVersion: string | null }
@@ -86,7 +98,9 @@ export type Snapshot = {
 
 // Panel <-> worker bridge.
 // plugin.request names: 'river.snapshot' (null) -> Snapshot; 'river.pickRun' ({ runId }) -> Snapshot;
-// 'river.action' (ActionRequest) -> ActionResult.
+// 'river.action' (ActionRequest) -> ActionResult;
+// 'river.agentSteps' ({ runId, agentId }) -> { steps: Step[] }: the agent's last steps from the last
+// 64 KiB of its own transcript only; empty without a transcript or for an unknown agent.
 // panels.post name: 'river.changed', payload Snapshot.
 export type ActionName = 'openChat' | 'openWorktree' | 'readOutput' | 'stop' | 'retry' | 'merge' | 'reviewDiff' | 'reply' | 'deny' | 'resolveGate'
 export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string; gateId?: string }

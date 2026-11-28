@@ -1,6 +1,6 @@
-import type { ModelUsage, TranscriptSummary } from './types.ts'
+import type { ModelUsage, Step, TranscriptSummary } from './types.ts'
 import { addUsage, modelFamily, shownTokens } from './usage.ts'
-import { stepText, textStep } from './steps.ts'
+import { callStep, stepText, textStep } from './steps.ts'
 import { toMs } from './time.ts'
 
 // One parsed JSONL line of a Claude Code transcript. Only the fields read here are typed; every
@@ -17,7 +17,7 @@ export type Entry = {
   }
 }
 
-type Block = { type?: unknown; id?: unknown; name?: unknown; input?: unknown; text?: unknown; tool_use_id?: unknown; is_error?: unknown }
+type Block = { type?: unknown; id?: unknown; name?: unknown; input?: unknown; text?: unknown; tool_use_id?: unknown; is_error?: unknown; content?: unknown }
 
 const RATE_WINDOW_MS = 120_000
 
@@ -145,4 +145,41 @@ export function rateKPerMin(s: TranscriptSummary, now: number): number {
     if (m.at > now - RATE_WINDOW_MS && m.at <= now) tokens += shownTokens(m.usage)
   }
   return tokens / 1000 / (RATE_WINDOW_MS / 60_000)
+}
+
+const STEP_LIMIT = 8
+
+// Text of a tool result: a string, or text blocks. Claude Code wraps a refused call's message in
+// `<tool_use_error>`.
+function resultText(content: unknown): string {
+  const raw = typeof content === 'string'
+    ? content
+    : blocks(content).map((b) => (b.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n')
+  return raw.replace(/<\/?tool_use_error>/g, '')
+}
+
+// The agent's last steps, newest last, from the tail of its transcript: tool calls, assistant text
+// and failed tool results. Lines without a timestamp are skipped.
+export function recentSteps(lines: string[], limit = STEP_LIMIT): Step[] {
+  const steps: Step[] = []
+  let cwd: string | null = null
+  for (const line of lines) {
+    const e = parseLine(line)
+    if (!e) continue
+    cwd ??= str(e.cwd)
+    const at = typeof e.timestamp === 'string' ? toMs(e.timestamp) : null
+    const msg = e.message && typeof e.message === 'object' ? e.message : null
+    if (at === null || !msg) continue
+    for (const b of blocks(msg.content)) {
+      if (e.type === 'assistant' && b.type === 'text' && typeof b.text === 'string') {
+        const text = textStep(b.text)
+        if (text) steps.push({ at, kind: 'text', text })
+      } else if (e.type === 'assistant' && b.type === 'tool_use' && typeof b.name === 'string') {
+        steps.push({ at, kind: 'tool', text: callStep({ name: b.name, input: b.input }, cwd) })
+      } else if (e.type === 'user' && b.type === 'tool_result' && b.is_error === true) {
+        steps.push({ at, kind: 'error', text: textStep(resultText(b.content)) || 'Tool error' })
+      }
+    }
+  }
+  return steps.slice(-limit)
 }

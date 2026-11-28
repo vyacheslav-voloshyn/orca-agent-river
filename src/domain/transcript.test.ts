@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEntry, emptySummary, parseLine, rateKPerMin } from './transcript.ts'
+import { applyEntry, emptySummary, parseLine, rateKPerMin, recentSteps } from './transcript.ts'
 import type { TranscriptSummary } from './types.ts'
 
 const T0 = Date.parse('2026-11-27T10:00:00.000Z')
@@ -167,4 +167,33 @@ test('rateKPerMin counts shown tokens of messages in the last 120 s', () => {
     assistant({ id: 'msg_new', at: now - 30_000, usage: usage(1000, 2000, 50_000, 3000) }),
   ])
   assert.equal(rateKPerMin(s, now), 3.0)
+})
+
+test('recentSteps lists tool calls, text and tool errors with their times, newest last', () => {
+  const steps = recentSteps([
+    JSON.stringify({ type: 'system', cwd: '/repo', timestamp: iso(T0) }),
+    assistant({ id: 'm1', at: T0 + 1000, content: [{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: '\nLooking at the export.\nMore.' }] }),
+    assistant({ id: 'm1', at: T0 + 2000, content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } }] }),
+    user([{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'Exit code 1\nFAIL export' }], T0 + 3000),
+    user([{ type: 'tool_result', tool_use_id: 't2', content: 'fine' }], T0 + 4000),
+    user([{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: [{ type: 'text', text: '<tool_use_error>File has not been read yet.</tool_use_error>' }] }], T0 + 5000),
+    assistant({ id: 'm2', at: T0 + 6000, content: [{ type: 'tool_use', id: 't4', name: 'Edit', input: { file_path: '/repo/src/csv.ts' } }] }),
+  ])
+  assert.deepEqual(steps, [
+    { at: T0 + 1000, kind: 'text', text: 'Looking at the export.' },
+    { at: T0 + 2000, kind: 'tool', text: 'Bash pnpm test' },
+    { at: T0 + 3000, kind: 'error', text: 'Exit code 1' },
+    { at: T0 + 5000, kind: 'error', text: 'File has not been read yet.' },
+    { at: T0 + 6000, kind: 'tool', text: 'Edit src/csv.ts' },
+  ])
+})
+
+test('recentSteps keeps the last steps and skips broken or untimed lines', () => {
+  const lines = ['{"type":"assistant","message":', JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'no time' }] } })]
+  for (let i = 0; i < 12; i++) lines.push(assistant({ id: 'm' + i, at: T0 + i, content: [{ type: 'text', text: 'step ' + i }] }))
+  const steps = recentSteps(lines)
+  assert.equal(steps.length, 8)
+  assert.equal(steps[0].text, 'step 4')
+  assert.equal(steps.at(-1)!.text, 'step 11')
+  assert.deepEqual(recentSteps([]), [])
 })
