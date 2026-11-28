@@ -28,7 +28,7 @@ function insert(db: DatabaseSync, table: string, row: Record<string, unknown>): 
 function run(db: DatabaseSync, id: string, over: Record<string, unknown> = {}): void {
   insert(db, 'runs', {
     id, objective: `objective ${id}`, coordinator_handle: null,
-    coordinator_orca_session_id: `coord-${id}`, coordinator_orca_session_id_generation: 1, consumer_generation: 1,
+    coordinator_orca_session_id: `coord-${id}`, coordinator_orca_session_id_generation: 1, consumer_generation: 1, legacy: 0,
     created_at: '2026-11-27 10:00:00', updated_at: '2026-11-27 11:00:00', ...over
   })
 }
@@ -148,6 +148,29 @@ test('coordinator id is null when its generation differs from consumer_generatio
   const ids = Object.fromEntries(reader.read(NOW).runs.map((r) => [r.id, r.coordinatorOrcaSessionId]))
   reader.close()
   assert.deepEqual(ids, { run_ok: 'coord-run_ok', run_stale: null, run_null_generation: null, run_null_id: null })
+})
+
+// Live shape: run_32cdf1ddd958 and its successor run_ce879f4d1906 both named chat e449f9b5 at a current generation.
+test('a chat coordinates only its newest bound run, as Orca\'s run-current decides', () => {
+  const { path, db } = fixture()
+  const old = { created_at: '2026-11-20 10:00:00', updated_at: '2026-11-20 10:00:00' }
+  run(db, 'run_first', { coordinator_orca_session_id: 'chat1' })
+  run(db, 'run_second', { coordinator_orca_session_id: 'chat1' })
+  // A newer run takes the chat even when it is too old to be read itself.
+  run(db, 'run_taken_by_unread', { coordinator_orca_session_id: 'chat2' })
+  run(db, 'run_unread', { ...old, coordinator_orca_session_id: 'chat2' })
+  // A newer run at a stale generation, or a legacy run, binds nothing.
+  run(db, 'run_kept_over_stale', { coordinator_orca_session_id: 'chat3' })
+  run(db, 'run_stale', { coordinator_orca_session_id: 'chat3', coordinator_orca_session_id_generation: 1, consumer_generation: 2 })
+  run(db, 'run_kept_over_legacy', { coordinator_orca_session_id: 'chat4' })
+  run(db, 'run_legacy', { coordinator_orca_session_id: 'chat4', legacy: 1 })
+  const reader = open(path)
+  const ids = Object.fromEntries(reader.read(NOW).runs.map((r) => [r.id, r.coordinatorOrcaSessionId]))
+  reader.close()
+  assert.deepEqual(ids, {
+    run_first: null, run_second: 'chat1', run_taken_by_unread: null,
+    run_kept_over_stale: 'chat3', run_stale: null, run_kept_over_legacy: 'chat4', run_legacy: null
+  })
 })
 
 test('loads recent runs and old runs that still hold work, and never run_unbound', () => {

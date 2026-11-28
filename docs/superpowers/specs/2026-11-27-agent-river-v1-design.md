@@ -107,7 +107,12 @@ Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
 
 **Which runs are live** (designer's call): a run is live while its coordinator session is known and
 open in Orca and it has a non-terminal task or an active dispatch, or had transcript activity in the
-last 60 min. A run whose coordinator id is null or stale is live from activity alone.
+last 60 min. A run whose coordinator id is null or stale is live from activity alone. A chat
+coordinates only its current run, as Orca's `run-current` decides (`runsBoundToCoordinator`,
+`run-lookup.ts`): the newest non-legacy run by rowid that names it at a current generation. Binding a
+chat to a new run (`run-create`, `run-use`) leaves the older run naming it at a current generation;
+the plugin treats that older run as having no coordinator session, so the chat's activity and tokens
+count only for its current run.
 The dropdown lists live runs, Needs-you runs first. When the active workspace has no live run, the
 panel shows the live run that most recently needed the user, else the most recently active one; with
 no live run at all it shows an empty state ("No live runs. Start a coordinator and its workers appear
@@ -127,7 +132,8 @@ the top-level state folds live subagents in (`agent-lead-status-fold.ts:24-41`).
 - **Current step**: from the transcript tail: the latest tool call rendered as a short sentence
   ("Reading src/export/csv.ts", "Running pnpm test --filter export"), else the first line of the latest
   assistant text. For Needs you: the prompt or question itself.
-- **Tree**: coordinator from `runs.coordinator_orca_session_id`; workers from `dispatch_contexts`
+- **Tree**: coordinator from `runs.coordinator_orca_session_id` when it is the chat's current run
+  (see "Which runs are live"); workers from `dispatch_contexts`
   (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, a retry
   (`retry_of_dispatch_id`, `worker-start --retry-of`) folded into the attempt it replaces so a task
   shows one row with the latest attempt's status, rows whose creator

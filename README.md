@@ -11,7 +11,7 @@ Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. T
 - **Timeline tab:** each agent's run time on a shared time axis.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
-A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
+A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. A chat that moved on to a newer run (`run-create`, `run-use`) coordinates only that one, as Orca's `run-current` decides; the older run keeps no coordinator chat. A rerun worker (`worker-start --retry-of`) shares one row with the attempts it replaced, showing the latest attempt's status and the tokens of all of them. Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
 
 ## Install
 
