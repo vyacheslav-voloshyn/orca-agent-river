@@ -213,3 +213,12 @@ test('stepsFromTail widens the window until it holds 8 steps, up to the last siz
 
   assert.deepEqual(stepsFromTail(() => ''), [])
 })
+
+test('stepsFromTail reads once more up to the cap when no window holds a step', () => {
+  const read: number[] = []
+  const lines = [assistant({ id: 'm1', content: [{ type: 'text', text: 'before the long line' }] }), 'x'.repeat(30)]
+  // Stands in for a newest line of 30 bytes: smaller windows hold no whole line.
+  const tail = (n: number) => { read.push(n); return n >= 1000 ? lines.join('\n') : '' }
+  assert.deepEqual(stepsFromTail(tail, [4, 8], 1000).map((s) => s.text), ['before the long line'])
+  assert.deepEqual(read, [4, 8, 1000])
+})

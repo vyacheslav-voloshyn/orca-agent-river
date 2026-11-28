@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, truncateSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { JsonlTail, listSubagents, tailText } from './transcripts.ts'
+import { STEP_READ_CAP, STEP_WINDOWS, stepsFromTail } from '../domain/transcript.ts'
 
 function tempDir(t: { after: (fn: () => void) => void }): string {
   const dir = mkdtempSync(join(tmpdir(), 'river-tail-'))
@@ -122,4 +123,16 @@ test('tailText returns the last complete lines within maxBytes', (t) => {
   assert.equal(tailText(file, 26), 'line three')
   assert.equal(tailText(file, 1000), 'line one\nline two\nline three')
   assert.equal(tailText(join(file, 'missing'), 100), '')
+})
+
+test('a newest line longer than the last step window still leaves the steps before it', (t) => {
+  const file = join(tempDir(t), 's.jsonl')
+  const at = '2026-11-27T10:00:00.000Z'
+  const call = JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: '/r/big.log' } }] } })
+  const result = JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'y'.repeat(STEP_WINDOWS.at(-1)! + 1024) }] } })
+  writeFileSync(file, call + '\n' + result + '\n')
+  const read: number[] = []
+  const steps = stepsFromTail((n) => { read.push(n); return tailText(file, n) })
+  assert.deepEqual(steps.map((s) => [s.kind, s.text]), [['tool', 'Read /r/big.log']])
+  assert.equal(Math.max(...read), STEP_READ_CAP)
 })

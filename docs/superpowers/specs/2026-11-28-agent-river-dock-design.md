@@ -45,8 +45,8 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
 
 - Steps: the panel sends `river.agentSteps` (`{ runId, agentId }`) when the selection changes, and
   again when a new snapshot shows that agent's `lastOutputAt` changed, at most once every 2 s. The
-  worker reads only that agent's transcript tail with a byte cap (growing from 64 KiB to at most
-  256 KiB, see "As built"; the same `tailText` that Read output uses) and returns `{ steps: [{ at, kind: 'tool' | 'text' | 'error', text }] }`. It
+  worker reads only that agent's transcript tail with a byte cap (growing from 64 KiB to
+  256 KiB, and 1 MiB when that holds no step, see "As built"; the same `tailText` that Read output uses) and returns `{ steps: [{ at, kind: 'tool' | 'text' | 'error', text }] }`. It
   never parses other transcripts for this. The panel still never polls.
 - Feed: computed by the worker into the snapshot's run view (`activity`, at most 10 entries), so
   the panel only renders it.
@@ -67,8 +67,10 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   transcript's bytes, so a 64 KiB tail held only 3 or 4 steps for most of the 40 newest local
   transcripts. The worker therefore reads the tail in windows of 64, 128 and 256 KiB
   (`stepsFromTail` in `src/domain/transcript.ts`) and stops at the first that holds 8 steps; 256 KiB
-  is the cap, and gave 8 steps for 26 of those 40. Past the cap the dock shows fewer, or
-  `No recent steps.`
+  is the last window, and gave 8 steps for 26 of those 40. Past it the dock shows fewer. When the
+  256 KiB window holds no step at all, typically because the newest line (a large tool result) is
+  longer than the window and so no whole line fits, the tail is read once more up to 1 MiB, the
+  hard cap. A transcript with no step within 1 MiB shows `No recent steps.`
 - Gate times are read only when `decision_gates` has `created_at` and `resolved_at`; without them the
   table still reads and the feed has no gate events. A timed-out gate adds only its opening.
 - "went quiet" is `lastOutputAt + quietMinutes` of the agent's own transcript; an agent kept Quiet
