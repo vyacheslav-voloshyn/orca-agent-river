@@ -400,7 +400,8 @@ Decided during the build:
 
 ## Ad-hoc runs from worktree lineage (2026-11-28)
 
-Status: proposed, waiting for the author's answer on the open points below.
+Status: approved by the coordinator on 2026-11-28: the CLI read, session-level dedup with the
+coordinator's worktree kept, chats only, no Send.
 
 Agents started with `orca agent launch` or `worktree create --agent`, without orchestration, have no
 run row, and `agent_session_records` has no parent or launcher field. The only link between them is
@@ -423,7 +424,8 @@ resolved (`runtime-worktree-lineage-resolution.ts:251-253`). Checked live on 202
 `agent_session_records` for every live chat; `brainstorm-v1 -> agent-river-v1 -> ar11-*` reads back
 as recorded, the `ar11-*` rows with `origin: orchestration` and `orchestrationRunId`.
 
-This is the first CLI call used for reading data. It runs at start, every 30 s, and when a chat
+This is the only CLI call used for reading data; the plugin still reads no other file under
+`~/.config/orca`. It runs at start, every 30 s, and when a chat
 appears whose `workspaceId` the last listing does not have (at most once per 5 s); 150 ms each. On
 an error the last listing stays and the worker logs it; a `truncated` listing is used as it is.
 Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents (`workspaceLineage`)
@@ -431,14 +433,17 @@ and parents in another Orca store (`crossStoreParent`) are left out.
 
 **Members.** A member is a Claude chat session (`agent_session_records`) whose chat is open (a row
 in `agent_session_tabs`) and which no read run uses as its coordinator or as a dispatch assignee.
-Terminal agents have no session record and are left out.
+Chats only in this version: a terminal agent has no session record, so the plugin has no Orca
+session id, no open-tab signal and no worktree for it from its databases; terminal agents are left
+out.
 
 **Dedup against orchestration runs.** A worktree is cut out of the lineage when its `lineage` names
 an `orchestrationRunId`, or when it holds the assignee session of a dispatch in a read run. A cut
 worktree's sessions are never members, and lineage edges through it are not followed: its
 children start their own trees. The coordinator's worktree is not cut; the coordinator session is
 excluded as a session, so another chat in the same worktree can still be a member. Every session
-therefore sits in at most one run or pseudo-run.
+therefore sits in at most one run or pseudo-run. Tested: a run coordinator's worktree that also
+holds an unrelated chat.
 
 **Tree.** Walk up `parentWorktreeId` from each member's worktree through worktrees that are not cut;
 the highest worktree on that path holding a member is the top. One pseudo-run per top that has at
@@ -465,9 +470,8 @@ questions.
 and the status bar count pseudo-runs like runs.
 
 **Actions.** Open chat (`workspace.open` with the session's workspace) and Read output (transcript
-tail). No Open worktree, Stop, Retry, Merge, Review diff, Resolve or Deny. Send/Reply through
-`orchestration send --to orca_session_id:<id> --from plugin:agent-river` works for any chat
-(spike e) but is not offered unless the author asks for it.
+tail). Nothing else: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
+or Deny.
 
 **Live check, 2026-11-28.** Under these rules the chain gives one pseudo-run: root `30dc69e9`
 (brainstorm-v1), branch `e161828c` (agent-river-v1). The coordinator `e449f9b5` stays in
