@@ -1,18 +1,28 @@
 # orca-agent-river
 
-An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents: status, current step, tokens and quick actions per agent.
+An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents, plus ad-hoc runs of chats linked by worktree lineage: status, current step, tokens and quick actions per agent.
 
 Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
 
 ## What it shows
 
-- **Header:** the run's objective as a dropdown of live runs (runs that need you first), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
+- **Header:** the run's objective as a dropdown of live runs (runs that need you first; ad-hoc runs marked `ad-hoc`), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
 - **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
 - **Timeline tab:** each agent's run time on a shared time axis.
 - **Theme:** the panel takes its surfaces, borders, text, radius and fonts from Orca's theme variables and follows a dark/light switch in place. Status colours (`Needs you` saffron, `Working` cyan and the rest) are the plugin's own, with darker variants in light mode. All colours are `--ar-*` tokens in `panel/style.css`.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
 A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. A chat that moved on to a newer run (`run-create`, `run-use`) coordinates only that one, as Orca's `run-current` decides; the older run keeps no coordinator chat. A rerun worker (`worker-start --retry-of`) shares one row with the attempts it replaced, showing the latest attempt's status, step and chat, and the tokens, cache reads and cost of all of them (an earlier attempt's subagents are not shown). Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
+
+### Ad-hoc runs
+
+Agents started with `orca agent launch` or `worktree create --agent`, without orchestration, have no run in Orca. The only link between them is worktree lineage (`--parent-worktree`, the "N children" in Orca's sidebar), so the plugin builds an ad-hoc run from it:
+
+- A member is an open Claude chat that no live orchestration run uses as its coordinator or as a worker. A worktree whose lineage names a live orchestration run, or that holds a live run's worker, is left out together with the lineage edges through it, so no agent shows in two runs. A run that is not live is not shown, so its chats and worktrees are free to join an ad-hoc run. A coordinator's own worktree stays; only the coordinator chat is left out.
+- The topmost worktree holding a member is the root, if a member sits in a worktree below it. The root agent is the chat that the child worktree's lineage names as its creator, else the oldest chat in that worktree. Every member in a descendant worktree nests under the nearest ancestor worktree's chat; subagents nest under their chat as usual. The run is titled by the root worktree's name, else the root chat's title.
+- Rows have kind `session`. Status follows the run rules: `Needs you` for an open permission prompt or question, `Blocked` while idle with a live chat below, `Done` when idle with nothing live below, otherwise `Quiet` or `Working` from the transcript.
+- The run is live while a member is busy in Orca or wrote its transcript in the last 60 minutes.
+- Left out: other agents started in the root worktree itself (lineage cannot tell them apart from the root's own chats), terminal agents (they have no session record in `agent-session-domain.db`, so the plugin has no Orca session id, worktree or open-tab signal for them), folder-workspace parents and parents in another Orca store.
 
 ## Install
 
@@ -40,11 +50,12 @@ Loading code from a folder asks for `--approve <fingerprint>`. The plugin key is
 ## What it reads
 
 - `~/.config/orca/orchestration.db`: `runs`, `tasks`, `dispatch_contexts`, `decision_gates`, `question_threads`, `messages`. Opened read-only; re-queried only when `PRAGMA data_version` changes. Runs not updated in the last 48 hours and with no open task or active dispatch are not read.
-- `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Opened read-only.
+- `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Read for run sessions and every open chat; transcripts are read only for chats in a run or an ad-hoc run. Opened read-only.
 - Claude Code transcripts under `~/.claude/projects/<encoded worktree path>/`, including `subagents/agent-*.jsonl` and their `.meta.json`. Read incrementally from the last byte offset; only live agents are watched.
 - Orca host: `agent.status.changed` and `workspace.changed` events, seeded at start by `workspace.list` and `agents.list` per workspace.
+- Worktree lineage for ad-hoc runs: `orca worktree list --json` (parent worktree, and the orchestration run and creating chat a lineage names). The host API does not carry it. Listed at start, every 30 s, and within 5 s when an open chat sits in a worktree the last listing lacks. Without a CLI there are no ad-hoc runs.
 
-It never writes to any Orca database and never reads Orca's settings database or any other file under `~/.config/orca`. Each database reader checks the columns it uses at start and reports a missing one in the panel instead of guessing. The CLI is used for actions and for opening the panel, never for reading data.
+It never writes to any Orca database and never reads Orca's settings database or any other file under `~/.config/orca`. Each database reader checks the columns it uses at start and reports a missing one in the panel instead of guessing. The CLI is used for actions, for opening the panel and for reading worktree lineage, nothing else.
 
 The worker treats the panel as always visible: Orca gives a plugin no signal when the sidebar hides the panel, and each panel load asks for a fresh snapshot. It checks its sources every 2 s and posts a snapshot at most once a second, only when something changed.
 
@@ -64,6 +75,8 @@ All CLI calls pass flags as `--name=value` and add `--json`.
 | Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=run:<id>`, else `--to=run:<id>` |
 | Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's terminal coordinator handle; Orca refuses a sender not bound to the gate's run and a chat coordinator named by its session id. A gate that changed since the panel drew it is refused. A chat-coordinated run, or one with no coordinator known, gets Open chat on the card |
 | Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
+
+An ad-hoc run's chats get Open chat and Read output (the transcript tail) only; the worker refuses any other action on them.
 
 Retry, Merge and Reply send as the run's own mailbox (`--from=run:<id>`) with a subject starting `Agent River:` and a body ending `Sent by the user from the Agent River panel. Answer in this chat, not with orchestration reply.` Orca offers a `reply` under every such mail; a reply to a `run:` sender lands in that run's mailbox, which is the coordinator's own chat, and comes back with a new reply hint, so the body asks for the answer in the chat, where the user reads it. Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
 
