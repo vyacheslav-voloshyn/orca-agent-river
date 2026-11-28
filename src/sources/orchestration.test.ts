@@ -123,7 +123,7 @@ test('rows map to domain rows with UTC timestamps', () => {
     creatorDispatchId: 'ctx_0', followUpOfDispatchId: 'ctx_f', retryOfDispatchId: 'ctx_r', status: 'completed',
     createdAt: Date.UTC(2026, 10, 27, 10, 2), dispatchedAt: Date.UTC(2026, 10, 27, 10, 2, 5), completedAt: Date.UTC(2026, 10, 27, 10, 30)
   }])
-  assert.deepEqual(world.gates, [{ id: 'gate_1', runId: 'run_a', taskId: 'task_1', question: 'Ship?', options: ['yes', 'no'], status: 'pending' }])
+  assert.deepEqual(world.gates, [{ id: 'gate_1', runId: 'run_a', taskId: 'task_1', question: 'Ship?', options: ['yes', 'no'], status: 'pending', createdAt: null, resolvedAt: null }])
   assert.deepEqual(world.questions, [{ messageId: 'msg_q', runId: 'run_a', dispatchId: 'ctx_1', status: 'pending' }])
 })
 
@@ -219,6 +219,22 @@ test('only open approvals of active dispatches, newest per approval id', () => {
     { approvalId: 'apr_open', dispatchId: 'ctx_live', title: 'refined title', detail: 'detail apr_open' },
     { approvalId: 'apr_pending', dispatchId: 'ctx_pending', title: 'title apr_pending', detail: 'detail apr_pending' }
   ])
+})
+
+test('gate times are read when the table has them', () => {
+  const { path, db } = fixture()
+  db.exec('ALTER TABLE decision_gates ADD COLUMN created_at')
+  db.exec('ALTER TABLE decision_gates ADD COLUMN resolved_at')
+  run(db, 'run_a')
+  insert(db, 'decision_gates', {
+    id: 'gate_1', run_id: 'run_a', task_id: 't', question: 'q', options: '[]', status: 'resolved',
+    created_at: '2026-11-27 10:05:00', resolved_at: '2026-11-27 10:07:00'
+  })
+  const reader = open(path)
+  const [gate] = reader.read(NOW).gates
+  reader.close()
+  assert.equal(gate.createdAt, Date.UTC(2026, 10, 27, 10, 5))
+  assert.equal(gate.resolvedAt, Date.UTC(2026, 10, 27, 10, 7))
 })
 
 test('malformed gate options read as []', () => {

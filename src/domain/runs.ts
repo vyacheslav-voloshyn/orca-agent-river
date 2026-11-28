@@ -1,6 +1,7 @@
 import type {
   AgentView, DispatchRow, OrcaState, RunRow, RunSummary, RunView, Snapshot, SnapshotError, StatusKey, TranscriptSummary, Usage, World
 } from './types.ts'
+import { buildActivity } from './activity.ts'
 import { deriveStatus, gateAsk } from './status.ts'
 import type { StatusInput, StatusResult } from './status.ts'
 import { adhocRuns } from './adhoc.ts'
@@ -207,7 +208,8 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number, adho
       rateKPerMin: t.rate,
       transcript: t.found,
       dispatchId: last?.id ?? null,
-      workspaceId, orcaSessionId: node.orcaSessionId
+      workspaceId, orcaSessionId: node.orcaSessionId,
+      lastOutputAt: t.newest?.lastOutputAt ?? null
     })
   }
 
@@ -227,7 +229,11 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number, adho
       id: run.id, objective: run.objective, createdAt: run.createdAt, waitingCount: waits.length, adhoc: adhoc !== null,
       tokens: totalShown(total), costUsd: costUsd(total),
       rateKPerMin: agents.filter((a) => a.status === 'working').reduce((sum, a) => sum + a.rateKPerMin, 0),
-      byModel, agents
+      byModel, agents,
+      activity: buildActivity({
+        dispatches, gates: world.gates.filter((g) => g.runId === run.id), agents, quietMin,
+        agentOfDispatch: new Map(nodes.flatMap((n) => n.dispatches.map((d) => [d.id, n.id] as const)))
+      })
     },
     lastActivity: lastActivity(world, adhoc ? adhoc.members.map((m) => m.orcaSessionId) : runSessionIds(world, run)) ?? run.updatedAt,
     waitingSince: since.length ? Math.max(...since) : null,

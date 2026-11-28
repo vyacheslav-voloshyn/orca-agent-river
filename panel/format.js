@@ -32,3 +32,12 @@ export function fmtRate(kPerMin) {
 export function fmtUsd(usd) {
   return '$' + usd.toFixed(2)
 }
+
+// Time since an event, one unit: 12s, 4m, 1h, 2d.
+export function ago(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return s + 's'
+  if (s < 3600) return Math.floor(s / 60) + 'm'
+  if (s < 86400) return Math.floor(s / 3600) + 'h'
+  return Math.floor(s / 86400) + 'd'
+}

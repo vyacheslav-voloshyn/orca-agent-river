@@ -6,7 +6,7 @@ selection.
 
 ## What it shows
 
-**An agent is selected** (the focused row, the same state as "Focus this branch"):
+**An agent is selected** (the focused row, the same state as "Focus this branch"; the top row too):
 
 - A header line: name, status word, model, tokens.
 - The agent's last 5 to 8 steps from its Claude transcript, newest last, each with a relative time
@@ -45,10 +45,37 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
 
 - Steps: the panel sends `river.agentSteps` (`{ runId, agentId }`) when the selection changes, and
   again when a new snapshot shows that agent's `lastOutputAt` changed, at most once every 2 s. The
-  worker reads only that agent's transcript tail with a byte cap (64 KiB, the same `tailText` that
-  Read output uses) and returns `{ steps: [{ at, kind: 'tool' | 'text' | 'error', text }] }`. It
+  worker reads only that agent's transcript tail with a byte cap (growing from 64 KiB to at most
+  256 KiB, see "As built"; the same `tailText` that Read output uses) and returns `{ steps: [{ at, kind: 'tool' | 'text' | 'error', text }] }`. It
   never parses other transcripts for this. The panel still never polls.
 - Feed: computed by the worker into the snapshot's run view (`activity`, at most 10 entries), so
   the panel only renders it.
 - Parsing transcript lines into steps and building the feed are pure functions in `src/domain/`,
   with tests.
+
+## As built
+
+- Every row can be selected, the top row (the coordinator, or an ad-hoc run's first chat) too:
+  clicking a row selects it, clicking it again clears the selection. The top row's branch is the
+  whole run, so selecting it dims nothing.
+- Steps: up to 8, newest last. A tool step is the tool's name and its argument (`callStep` in
+  `src/domain/steps.ts`, sharing the argument rules with the row's step text); an MCP tool shows as
+  `<server> <tool>`. An error step is the result's first line, without Claude Code's
+  `<tool_use_error>` tags, marked `error`. The panel asks at once on a selection change and throttles
+  only the asks a new `lastOutputAt` triggers (one immediately, then at most one per 2 s, trailing).
+  An agent without a transcript is not asked for. Tool results and thinking fill most of a
+  transcript's bytes, so a 64 KiB tail held only 3 or 4 steps for most of the 40 newest local
+  transcripts. The worker therefore reads the tail in windows of 64, 128 and 256 KiB
+  (`stepsFromTail` in `src/domain/transcript.ts`) and stops at the first that holds 8 steps; 256 KiB
+  is the cap, and gave 8 steps for 26 of those 40. Past the cap the dock shows fewer, or
+  `No recent steps.`
+- Gate times are read only when `decision_gates` has `created_at` and `resolved_at`; without them the
+  table still reads and the feed has no gate events. A timed-out gate adds only its opening.
+- "went quiet" is `lastOutputAt + quietMinutes` of the agent's own transcript; an agent kept Quiet
+  by a subagent's later output, or a coordinator with no transcript, gets no such event.
+- A feed line names its agent; clicking it selects that agent.
+- The minimum room is about 150 px: the header, four list lines and the action row. The action row
+  stays below the scrolling list, and the step list opens scrolled to its newest end.
+- An open Read output block counts as part of the tree's height, so opening one on a low row can
+  fold the dock. Opening one from an unfolded dock folds it, since the block shows under its row.
+- Unfolded over the tree, the dock is at most 70 % of the Flow tab high and scrolls inside.

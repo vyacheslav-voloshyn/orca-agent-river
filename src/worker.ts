@@ -6,7 +6,7 @@ import type {
 } from './domain/types.ts'
 import { adhocRuns } from './domain/adhoc.ts'
 import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
-import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
+import { applyEntry, emptySummary, parseLine, stepsFromTail } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
@@ -358,6 +358,18 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         return { ok: false, error: 'Malformed action request.' }
       }
       return act(r as ActionRequest).catch((err: unknown) => ({ ok: false, error: messageOf(err) }))
+    }),
+    orca.panels.handle('river.agentSteps', (input: unknown) => {
+      const r = input as { runId?: unknown; agentId?: unknown } | null
+      if (!r || typeof r.runId !== 'string' || typeof r.agentId !== 'string') return { steps: [] }
+      const path = find(r.runId, r.agentId)?.transcriptPath
+      if (!path) return { steps: [] }
+      try {
+        return { steps: stepsFromTail((bytes) => tailText(path, bytes)) }
+      } catch (err) {
+        orca.log(`agentSteps: ${messageOf(err)}`)
+        return { steps: [] }
+      }
     }),
     orca.commands.register('agentRiver.open', async () => {
       const cli = findCli(cliPath)

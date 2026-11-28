@@ -432,6 +432,18 @@ test('a retry folds the failed attempt into one row with the retry\'s status', (
   }
 })
 
+test('the run view carries its activity and each agent its last output time', () => {
+  const lastAt = NOW - 10 * MIN
+  const run = buildSnapshot(oneWorker({ lastAt }), NOW, OPTS).run!
+  assert.equal(agent(run.agents, 'd:A').lastOutputAt, lastAt)
+  assert.deepEqual(run.activity.map((e) => [e.kind, e.name, e.agentId]), [
+    ['quiet', 'Coordinator', 'c:r1'],
+    ['quiet', 'api-export', 'd:A'],
+    ['dispatched', 'api-export', 'd:A'],
+  ])
+  assert.equal(run.activity[0].at, lastAt + OPTS.quietMin * MIN)
+})
+
 // Ad-hoc: chat sT in worktree top, chat sK in its child worktree; no orchestration run.
 function adhocWorld(over: { rootState?: OrcaState['state']; childState?: OrcaState['state']; lastAt?: number } = {}): World {
   const lastAt = over.lastAt ?? NOW - MIN
@@ -491,4 +503,10 @@ test("focusing a coordinator's worktree shows its run, not an ad-hoc run there",
   }, NOW, OPTS)
   assert.deepEqual(s.runs.map((r) => r.id).sort(), ['adhoc:r::/w/top', 'r1'])
   assert.equal(s.run!.id, 'r1')
+})
+
+test('ad-hoc runs carry an activity feed from their sessions', () => {
+  const run = buildSnapshot(adhocWorld({ childState: 'waiting' }), NOW, OPTS).run!
+  assert.deepEqual(run.activity, [{ at: NOW - 20 * MIN, kind: 'needs', name: 'child', agentId: 'o:sK' }])
+  assert.equal(agent(run.agents, 'o:sK').lastOutputAt, NOW - MIN)
 })

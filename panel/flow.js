@@ -2,12 +2,18 @@
 // Visual spec: docs/design/mockups/Flow.dc.html (`flowVals`); markup classes shared with style.css.
 import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from './vendor/preact-htm.js'
 import { layoutFlow } from './river.js'
-import { STATUS, fmtK, clock, fmtRate } from './format.js'
-import { ACTION_ICONS, STATUS_ICONS, COLLAPSE } from './icons.js'
+import { STATUS, fmtK, clock, fmtRate, ago } from './format.js'
+import { ACTION_ICONS, STATUS_ICONS, COLLAPSE, CHEVRON_DOWN } from './icons.js'
 
 const ORDER = ['needs', 'working', 'quiet', 'blocked', 'done', 'failed']
 const REPLY_ICON = { d: 'M20 18v-2a4 4 0 0 0-4-4H4m5 5-5-5 5-5' }
 const NO_CLI = 'Set the Orca CLI path in Agent River settings'
+// Below this much room under the tree (header, four list lines, action row) the dock folds to its header.
+const DOCK_MIN = 150
+// An open Read output block hangs below its row (flow.css `.output`: 180 px high, 4 px over the row).
+const OUTPUT_ROOM = 184
+// A new output time of the selected agent asks for its steps again at most this often.
+const STEPS_GAP_MS = 2000
 
 const without = (o, id) => {
   const { [id]: _, ...rest } = o
@@ -125,7 +131,36 @@ function branchOf(agents, focusId) {
   return set
 }
 
-export function Flow({ snap, now, act }) {
+// The selected agent's steps, asked for when the selection changes and again when the snapshot
+// shows a newer output time, at most once per STEPS_GAP_MS. Null until the first answer arrives.
+function useSteps(loadSteps, runId, agent) {
+  // An agent without a transcript has no steps to ask for.
+  const id = agent && agent.transcript ? agent.id : null
+  const out = agent ? agent.lastOutputAt : null
+  const key = id && runId + '\n' + id
+  const [got, setGot] = useState(null)
+  const lastAt = useRef(0)
+  const seq = useRef(0)
+  const prevKey = useRef(null)
+  useEffect(() => {
+    const fresh = prevKey.current !== key
+    prevKey.current = key
+    if (!key) return
+    const fire = () => {
+      lastAt.current = Date.now()
+      const n = ++seq.current
+      const keep = (steps) => { if (n === seq.current) setGot({ key, steps }) }
+      loadSteps({ runId, agentId: id }).then((r) => keep(Array.isArray(r?.steps) ? r.steps : []), () => keep([]))
+    }
+    const wait = fresh ? 0 : lastAt.current + STEPS_GAP_MS - Date.now()
+    if (wait <= 0) return void fire()
+    const t = setTimeout(fire, wait)
+    return () => clearTimeout(t)
+  }, [key, out])
+  return got && got.key === key ? got.steps : null
+}
+
+export function Flow({ snap, now, act, loadSteps }) {
   const run = snap.run
   const agents = run.agents
   const [filter, setFilter] = useState(null)
@@ -170,8 +205,27 @@ export function Flow({ snap, now, act }) {
     measureRef.current()
   }, [agents])
 
+  // Room under the tab's bar; the dock gets what the tree leaves of it. Neither depends on the dock.
+  const flowRef = useRef(null)
+  const barRef = useRef(null)
+  const [room, setRoom] = useState(null)
+  useLayoutEffect(() => {
+    const measure = () => setRoom(flowRef.current.clientHeight - barRef.current.offsetHeight)
+    const ro = new ResizeObserver(measure)
+    ro.observe(flowRef.current)
+    ro.observe(barRef.current)
+    measure()
+    return () => ro.disconnect()
+  }, [])
+  const selected = focusId ? agents.find((a) => a.id === focusId) : null
+  const steps = useSteps(loadSteps, run.id, selected)
+  // Expanding over the tree is the user's choice until the selection changes.
+  const [dockOpen, setDockOpen] = useState(false)
+  useEffect(() => setDockOpen(false), [focusId])
+
   const layout = useMemo(() => layoutFlow(agents, { collapseDone, focusId, filter, cardHeights }), [agents, collapseDone, focusId, filter, cardHeights])
-  const branch = useMemo(() => branchOf(agents, focusId), [agents, focusId])
+  // The top row's branch is the whole run: selecting it dims nothing.
+  const branch = useMemo(() => (agents.find((a) => a.id === focusId)?.depth === 0 ? null : branchOf(agents, focusId)), [agents, focusId])
   const bandOf = new Map(layout.bands.map((b) => [b.id, b]))
   const root = agents.find((a) => a.depth === 0)
   const coordinatorId = root ? root.id : 'c:' + run.id
@@ -195,6 +249,8 @@ export function Flow({ snap, now, act }) {
     if (key === 'output') {
       if (outputs[a.id]) return closeOutput(a.id)
       setOutputs((o) => ({ ...o, [a.id]: { text: null } }))
+      // The block opens under its row in the tree, which an unfolded dock would cover.
+      setDockOpen(false)
     }
     const res = await call(a.id + ':' + key, { action: def.action, agentId: a.id })
     // A block closed while the read ran stays closed.
@@ -216,8 +272,15 @@ export function Flow({ snap, now, act }) {
 
   const lakeColor = root ? STATUS[root.status].color : STATUS.working.color
 
-  return html`<div class="flow">
-    <div class="flowbar">
+  // The tree's box also holds an open output block that hangs past the last rows.
+  let treeHeight = layout.height
+  agents.forEach((a, i) => {
+    if (outputs[a.id]) treeHeight = Math.max(treeHeight, (i + 1 < agents.length ? layout.rows[i + 1].top : layout.height) + OUTPUT_ROOM)
+  })
+  const cramped = room !== null && room - treeHeight < DOCK_MIN
+
+  return html`<div class="flow" ref=${flowRef}>
+    <div class="flowbar" ref=${barRef}>
       <div class="chips" role="group" aria-label="Filter by status">
         ${ORDER.map((k) => {
           const on = filter === k
@@ -237,8 +300,8 @@ export function Flow({ snap, now, act }) {
       </div>
     </div>
 
-    <div class="scroll flowscroll">
-      <div class="tree" ref=${treeRef} role="list" aria-label="Agents" style=${'height:' + layout.height + 'px'}>
+    <div class=${'scroll flowscroll' + (cramped ? '' : ' fit')}>
+      <div class="tree" ref=${treeRef} role="list" aria-label="Agents" style=${'height:' + treeHeight + 'px'}>
         <svg class="river" width="100%" height=${layout.height} aria-hidden="true">
           ${agents.map((a) => {
             const b = bandOf.get(a.id)
@@ -267,35 +330,16 @@ export function Flow({ snap, now, act }) {
           const cls = 'row' + (focused ? ' pinned' : '') + (needs ? ' card' : '') + (row.compact ? ' compact' : '') + (focused && !needs ? ' focused' : '') + (output || confirm ? ' raised' : '')
           return html`<div key=${a.id} data-id=${a.id} class=${cls} role="listitem" onMouseEnter=${() => setHover(a.id)} onMouseLeave=${() => setHover(null)}
             style=${'transform:translate(' + boxLeft + 'px,' + row.top + 'px);width:calc(100% - ' + (boxLeft + 2) + 'px);animation-delay:' + (220 + i * 40) + 'ms;opacity:' + (dimmed(a) ? 0.3 : 1)}>
-            <button type="button" class="head" aria-pressed=${focused ? 'true' : 'false'} title=${a.depth === 0 || focused ? 'Show all agents' : 'Focus this branch'}
-              onClick=${() => setFocus(a.depth === 0 || focused ? null : a.id)} style=${focused ? 'padding-right:' + (keys.length * 24 + 4) + 'px' : ''}>
+            <button type="button" class="head" aria-pressed=${focused ? 'true' : 'false'} title=${focused ? 'Show all agents' : 'Focus this branch'}
+              onClick=${() => setFocus(focused ? null : a.id)} style=${focused ? 'padding-right:' + (keys.length * 24 + 4) + 'px' : ''}>
               <span class="sicon" style=${'color:' + STATUS[a.status].color} aria-hidden="true"><${StatusIcon} status=${a.status} /></span>
               <span class=${'name' + (a.depth === 0 ? ' root' : '') + (ended(a) ? ' ended' : '')}>${a.name}</span>
               ${row.compact && html`<span class="num trail brief">${fmtK(a.tokens)}${span(a, now) != null ? ' · ' + clock(span(a, now)) : ''}</span>`}
               <span class="word trail" style=${'color:' + (row.compact ? 'var(--ar-done-dim)' : STATUS[a.status].color)}>${word(a)}</span>
             </button>
 
-            ${confirm
-              ? html`<div class="acts confirm" role="group" aria-label=${'Confirm stop, ' + a.name}>
-                  <span class="ask">Stop worker?</span>
-                  <button type="button" class="tool" onClick=${() => stop(a)}>Stop</button>
-                  <button type="button" class="tool" onClick=${() => setConfirming(null)}>Cancel</button>
-                </div>`
-              : html`<div class="acts" role="group" aria-label=${'Actions for ' + a.name}>
-                  ${keys.map((k) => {
-                    const def = ACTIONS[k]
-                    const copy = def.send && !snap.sendSupported
-                    // Read output needs the CLI for a worker only; a subagent's or coordinator's comes from its transcript.
-                    const cli = def.cli || (k === 'output' && a.kind === 'worker')
-                    const off = cli && !copy && !snap.cliFound
-                    const label = copy ? def.label + ': copy and open chat' : def.label
-                    return html`<button type="button" key=${k} class=${'qa' + (busy[a.id + ':' + k] ? ' flash' : '')} aria-label=${label + ', ' + a.name}
-                      title=${off ? NO_CLI : label} aria-disabled=${off ? 'true' : 'false'} aria-expanded=${k === 'output' ? (output ? 'true' : 'false') : undefined}
-                      onClick=${() => { if (!off) press(k, a) }}>
-                      <${Glyph} icon=${ACTION_ICONS[def.icon]} />
-                    </button>`
-                  })}
-                </div>`}
+            <${Acts} a=${a} snap=${snap} busy=${busy} open=${!!output} confirm=${confirm}
+              onPress=${press} onStop=${stop} onCancel=${() => setConfirming(null)} />
 
             ${!row.compact && !needs && html`<div class="more">
               <div class="step" style=${'color:' + stepColor(a)} title=${a.step}>${a.step}</div>
@@ -324,6 +368,118 @@ export function Flow({ snap, now, act }) {
         })}
       </div>
     </div>
+
+    <${Dock} run=${run} agent=${selected} steps=${steps} now=${now} folded=${cramped && !dockOpen} over=${cramped && dockOpen}
+      onToggle=${cramped ? () => setDockOpen(!dockOpen) : null}
+      onPick=${(id) => { if (ids.has(id)) setFocus(id) }}>
+      ${selected && html`<${Acts} a=${selected} snap=${snap} busy=${busy} open=${!!outputs[selected.id]} confirm=${confirmId === selected.id}
+        onPress=${press} onStop=${stop} onCancel=${() => setConfirming(null)} />`}
+    </${Dock}>
+  </div>`
+}
+
+// Feed lines: the status colour of what happened and the words around the name.
+const EVENT = {
+  dispatched: { color: STATUS.working.color, before: 'dispatched ', after: '' },
+  done: { color: STATUS.done.color, before: '', after: ' done' },
+  failed: { color: STATUS.failed.color, before: '', after: ' failed' },
+  needs: { color: STATUS.needs.color, before: '', after: ' needs you' },
+  gateOpened: { color: STATUS.needs.color, before: 'gate opened: ', after: '' },
+  gateResolved: { color: STATUS.done.color, before: 'gate resolved: ', after: '' },
+  quiet: { color: STATUS.quiet.color, before: '', after: ' went quiet' },
+}
+
+// Bottom of the Flow tab: the selected agent's header, last steps and actions, or with nothing
+// selected the run's activity. `folded`: only the header line, the tree needs the room. `over`:
+// unfolded by the user over the tree's lower part. `onToggle` is null while the dock has room.
+function Dock({ run, agent, steps, now, folded, over, onToggle, onPick, children }) {
+  const activity = run.activity ?? []
+  // Steps are newest last: a list taller than the dock shows its newest end.
+  const bodyRef = useRef(null)
+  useLayoutEffect(() => {
+    if (agent && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+  }, [agent && agent.id, steps, folded])
+  const cls = 'dock' + (folded ? ' folded' : '') + (over ? ' over' : '')
+  const toggle = onToggle && html`<button type="button" class="qa docktoggle" aria-expanded=${folded ? 'false' : 'true'}
+    aria-label=${folded ? 'Show details' : 'Hide details'} title=${folded ? 'Show details' : 'Hide details'} onClick=${onToggle}>
+    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+      style=${folded ? 'transform:rotate(180deg)' : ''}><g transform="scale(0.5833)">${CHEVRON_DOWN.map((d) => html`<path d=${d} />`)}</g></svg>
+  </button>`
+
+  if (!agent) {
+    return html`<section class=${cls} aria-label="Run activity">
+      <div class="dockhead">
+        <span class="dname">Activity</span>
+        ${folded && activity[0] && html`<span class="dsub">${ago(now - activity[0].at)} ago</span>`}
+        ${toggle}
+      </div>
+      ${!folded && html`<div class="scroll dockbody">
+        ${activity.length === 0
+          ? html`<p class="dockempty">No activity yet.</p>`
+          : html`<ol class="docklist">${activity.map((e, i) => {
+              const ev = EVENT[e.kind]
+              const line = html`<span class="num ago">${ago(now - e.at)}</span><span class="dot" style=${'background:' + ev.color} aria-hidden="true"></span>
+                <span class="dtext">${ev.before}<b>${e.name}</b>${ev.after}</span>`
+              return html`<li key=${i}>${e.agentId
+                ? html`<button type="button" class="dline" title=${'Select ' + e.name} onClick=${() => onPick(e.agentId)}>${line}</button>`
+                : html`<div class="dline">${line}</div>`}</li>`
+            })}</ol>`}
+      </div>`}
+    </section>`
+  }
+
+  return html`<section class=${cls} aria-label=${'Details of ' + agent.name}>
+    <div class="dockhead">
+      <span class="sicon" style=${'color:' + STATUS[agent.status].color} aria-hidden="true"><${StatusIcon} status=${agent.status} /></span>
+      <span class="dname">${agent.name}</span>
+      <span class="dword" style=${'color:' + STATUS[agent.status].color}>${word(agent)}</span>
+      <span class="num dsub">${agent.model ? agent.model.toLowerCase() + ' · ' : ''}${fmtK(agent.tokens)}</span>
+      ${toggle}
+    </div>
+    ${!folded && html`<div class="scroll dockbody" ref=${bodyRef}>
+      ${!agent.transcript
+        ? html`<p class="dockempty">no transcript</p>`
+        : steps === null
+          ? html`<p class="dockempty" role="status">Reading steps…</p>`
+          : steps.length === 0
+            ? html`<p class="dockempty">No recent steps.</p>`
+            : html`<ol class="docklist" aria-label="Last steps">${steps.map((st, i) => {
+                const sp = st.kind === 'tool' ? st.text.indexOf(' ') : -1
+                return html`<li key=${i} class=${'dline ' + st.kind} title=${st.text}>
+                  <span class="num ago">${ago(now - st.at)}</span>
+                  <span class="dtext">${st.kind === 'error' && html`<span class="etag">error</span>`}${sp > 0
+                    ? html`<b>${st.text.slice(0, sp)}</b>${st.text.slice(sp)}`
+                    : st.kind === 'tool' ? html`<b>${st.text}</b>` : st.text}</span>
+                </li>`
+              })}</ol>`}
+    </div>`}
+    ${!folded && html`<div class="dockacts">${children}</div>`}
+  </section>`
+}
+
+// The agent's quick actions, or the Stop confirm in their place; the row and the dock show the same.
+function Acts({ a, snap, busy, open, confirm, onPress, onStop, onCancel }) {
+  if (confirm) {
+    return html`<div class="acts confirm" role="group" aria-label=${'Confirm stop, ' + a.name}>
+      <span class="ask">Stop worker?</span>
+      <button type="button" class="tool" onClick=${() => onStop(a)}>Stop</button>
+      <button type="button" class="tool" onClick=${onCancel}>Cancel</button>
+    </div>`
+  }
+  return html`<div class="acts" role="group" aria-label=${'Actions for ' + a.name}>
+    ${actionsFor(a).map((k) => {
+      const def = ACTIONS[k]
+      const copy = def.send && !snap.sendSupported
+      // Read output needs the CLI for a worker only; a subagent's or coordinator's comes from its transcript.
+      const cli = def.cli || (k === 'output' && a.kind === 'worker')
+      const off = cli && !copy && !snap.cliFound
+      const label = copy ? def.label + ': copy and open chat' : def.label
+      return html`<button type="button" key=${k} class=${'qa' + (busy[a.id + ':' + k] ? ' flash' : '')} aria-label=${label + ', ' + a.name}
+        title=${off ? NO_CLI : label} aria-disabled=${off ? 'true' : 'false'} aria-expanded=${k === 'output' ? (open ? 'true' : 'false') : undefined}
+        onClick=${() => { if (!off) onPress(k, a) }}>
+        <${Glyph} icon=${ACTION_ICONS[def.icon]} />
+      </button>`
+    })}
   </div>`
 }
 

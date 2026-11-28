@@ -46,7 +46,8 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": "repo_shop::/home/dev/plan-v2",
-        "orcaSessionId": "sess_plan"
+        "orcaSessionId": "sess_plan",
+        "lastOutputAt": 1795795140000
       },
       {
         "id": "o:sess_api",
@@ -71,7 +72,8 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": "repo_shop::/home/dev/api-spike",
-        "orcaSessionId": "sess_api"
+        "orcaSessionId": "sess_api",
+        "lastOutputAt": 1795795196000
       },
       {
         "id": "o:sess_ui",
@@ -96,9 +98,11 @@
         "transcript": true,
         "dispatchId": null,
         "workspaceId": "repo_shop::/home/dev/ui-spike",
-        "orcaSessionId": "sess_ui"
+        "orcaSessionId": "sess_ui",
+        "lastOutputAt": null
       }
-    ]
+    ],
+    "activity": []
   },
   "runs": [
     {
