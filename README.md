@@ -8,6 +8,7 @@ Status: v1. Orca 1.4.277 or later, Linux. Claude Code only, this machine only. T
 
 - **Header:** the run's objective as a dropdown of live runs (runs that need you first), totals with an estimated cost (`est.`) and a one-line split by model. When another run needs you, a button under the title names it.
 - **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
+- **Flow dock:** pinned under the tree in the space it leaves. With an agent selected (the focused row; the coordinator row clears the focus, so it is never selected) it shows that agent's name, status, model and tokens, its last 8 steps with relative times (tool calls as `Bash pnpm test`, `Edit src/a.ts`, assistant text, tool errors marked `error`) from the last 64 KiB of its own transcript, and the row's quick actions. With nothing selected it shows the run's last 10 events, newest first: dispatched, done, failed, needs you, gate opened and resolved (when `decision_gates` has `created_at` and `resolved_at`), went quiet; clicking one selects that agent. When the tree leaves it less than about five lines, the dock folds to its header line; its toggle unfolds it over the tree's lower part until the selection changes.
 - **Timeline tab:** each agent's run time on a shared time axis.
 - **Theme:** the panel takes its surfaces, borders, text, radius and fonts from Orca's theme variables and follows a dark/light switch in place. Status colours (`Needs you` saffron, `Working` cyan and the rest) are the plugin's own, with darker variants in light mode. All colours are `--ar-*` tokens in `panel/style.css`.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
@@ -45,6 +46,17 @@ Loading code from a folder asks for `--approve <fingerprint>`. The plugin key is
 - Orca host: `agent.status.changed` and `workspace.changed` events, seeded at start by `workspace.list` and `agents.list` per workspace.
 
 It never writes to any Orca database and never reads Orca's settings database or any other file under `~/.config/orca`. Each database reader checks the columns it uses at start and reports a missing one in the panel instead of guessing. The CLI is used for actions and for opening the panel, never for reading data.
+
+Panel requests (`plugin.request`), with the worker's answer:
+
+| Request | Input | Answer |
+|---|---|---|
+| `river.snapshot` | none | the snapshot: the shown run (agents and `activity`), the live runs, errors |
+| `river.pickRun` | `{ runId }` | the snapshot with that run shown |
+| `river.action` | `{ action, runId, agentId, ... }` | `{ ok, message, output? }` or `{ ok: false, error }` |
+| `river.agentSteps` | `{ runId, agentId }` | `{ steps: [{ at, kind: 'tool' \| 'text' \| 'error', text }] }`, read from that agent's transcript only |
+
+The panel asks for steps when the selection changes and again when a snapshot shows the selected agent's `lastOutputAt` moved, at most once every 2 s.
 
 The worker treats the panel as always visible: Orca gives a plugin no signal when the sidebar hides the panel, and each panel load asks for a fresh snapshot. It checks its sources every 2 s and posts a snapshot at most once a second, only when something changed.
 

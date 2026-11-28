@@ -52,3 +52,21 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   the panel only renders it.
 - Parsing transcript lines into steps and building the feed are pure functions in `src/domain/`,
   with tests.
+
+## As built
+
+- The coordinator row cannot be selected: clicking it clears the focus ("Show all"), as before the
+  dock. With the coordinator focused nothing is selected and the dock shows the feed.
+- Steps: up to 8, newest last. A tool step is the tool's name and its argument (`callStep` in
+  `src/domain/steps.ts`, sharing the argument rules with the row's step text); an MCP tool shows as
+  `<server> <tool>`. An error step is the result's first line, without Claude Code's
+  `<tool_use_error>` tags, marked `error`. The panel asks at once on a selection change and throttles
+  only the asks a new `lastOutputAt` triggers (one immediately, then at most one per 2 s, trailing).
+  An agent without a transcript is not asked for. A 64 KiB tail can hold few steps when an agent's
+  last tool results are large; the dock then shows fewer, or `No recent steps.`
+- Gate times are read only when `decision_gates` has `created_at` and `resolved_at`; without them the
+  table still reads and the feed has no gate events. A timed-out gate adds only its opening.
+- "went quiet" is `lastOutputAt + quietMinutes` of the agent's own transcript; an agent kept Quiet
+  by a subagent's later output, or a coordinator with no transcript, gets no such event.
+- A feed line names its agent; clicking it selects that agent (not the coordinator).
+- Unfolded over the tree, the dock is at most 70 % of the Flow tab high and scrolls inside.
