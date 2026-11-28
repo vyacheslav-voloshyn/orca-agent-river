@@ -8,16 +8,87 @@
   --t-fast: 160ms;
   --t-state: 280ms;
 }
+
+/* Colour, radius and font tokens. Every other rule and panel/*.js use only these.
+   Neutrals follow Orca's theme: Orca injects the --orca-* variables into the frame and rewrites
+   them, and the html class, in place on a theme change. The fallbacks are the panel's own dark
+   palette for when the variables are absent. --orca-card matches the right sidebar in dark. */
+:root{
+  --ar-bg: var(--orca-card, #0F1216);
+  --ar-popover: var(--orca-popover, #151A20);
+  --ar-chip: var(--orca-muted, #151A20);
+  --ar-fill: var(--orca-muted, #1B232B);
+  --ar-selected: var(--orca-accent, #1B232B);
+  --ar-fg-strong: var(--orca-card-foreground, #EEF2F5);
+  --ar-fg: var(--orca-foreground, #D9E0E6);
+  --ar-muted-fg: var(--orca-muted-foreground, #7D8A96);
+  --ar-fg-soft: color-mix(in srgb, var(--ar-fg) 50%, var(--ar-muted-fg));
+  --ar-border: var(--orca-border, #1E252D);
+  --ar-input: var(--orca-input, #2E3944);
+  --ar-border-hover: var(--orca-ring, #3A4652);
+  --ar-focus: var(--orca-ring, #63B6CC);
+  --ar-tab-mark: var(--orca-foreground, #63B6CC);
+  --ar-now: var(--orca-muted-foreground, #63B6CC);
+  --ar-queued: var(--orca-ring, #4A5661);
+  --ar-hover: color-mix(in srgb, var(--ar-fg) 4%, transparent);
+  --ar-hover-strong: color-mix(in srgb, var(--ar-fg) 8%, transparent);
+  --ar-selection: color-mix(in srgb, var(--ar-focus) 32%, transparent);
+  --ar-current: color-mix(in srgb, var(--ar-fg-strong) 60%, transparent);
+  --ar-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
+
+  /* Status colours are the panel's own: Orca has none. Colour means status only. */
+  --ar-needs: #F2C14E;
+  --ar-working: #63B6CC;
+  --ar-quiet: #E39257;
+  --ar-blocked: #B49AE0;
+  --ar-done: #8FB98A;
+  --ar-failed: #E5534B;
+  --ar-on-status: #0F1216;
+  --ar-needs-hover: #F6CE6C;
+  --ar-ask-fg: #F5EACB;
+  --ar-ask-muted: #9A9072;
+  --ar-ask-clock: #C9A84A;
+  --ar-quiet-text: #E8B58C;
+  --ar-failed-text: #F0A39C;
+  --ar-failed-muted: #C98A84;
+  --ar-done-dim: #7F9C7B;
+
+  /* Orca derives its md and sm radii from --radius the same way. */
+  --ar-radius-md: calc(var(--orca-radius, 10px) * 0.8);
+  --ar-radius-sm: calc(var(--orca-radius, 10px) * 0.6);
+  --ar-font-sans: var(--orca-font-sans, Geist, system-ui, sans-serif);
+  --ar-font-mono: var(--orca-font-mono, 'Geist Mono', ui-monospace, monospace);
+}
+/* Each status colour reads at 4.5:1 or more as text on #fff, #fafafa and the Needs-you card tint,
+   and white on each status fill has the same ratio. */
+html.light{
+  --ar-shadow: 0 10px 28px rgb(0 0 0 / 0.14);
+  --ar-needs: #8A5A00;
+  --ar-working: #0E7490;
+  --ar-quiet: #B04A0F;
+  --ar-blocked: #7046BE;
+  --ar-done: #3B7A35;
+  --ar-failed: #C42B23;
+  --ar-on-status: #FFFFFF;
+  --ar-needs-hover: color-mix(in srgb, var(--ar-needs) 88%, black);
+  --ar-ask-fg: var(--ar-fg-strong);
+  --ar-ask-muted: var(--ar-muted-fg);
+  --ar-ask-clock: var(--ar-needs);
+  --ar-quiet-text: var(--ar-quiet);
+  --ar-failed-text: var(--ar-failed);
+  --ar-failed-muted: var(--ar-failed);
+  --ar-done-dim: var(--ar-done);
+}
 html,body{height:100%}
-body{margin:0;background:#0F1216;color:#D9E0E6;font-family:Geist,system-ui,sans-serif;font-size:13px;overflow:hidden}
+body{margin:0;background:var(--ar-bg);color:var(--ar-fg);font-family:var(--ar-font-sans);font-size:13px;overflow:hidden}
 button{cursor:pointer;font:inherit;color:inherit}
-button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
-::selection{background:rgba(99,182,204,0.32);color:#EEF2F5}
-.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button:focus-visible{outline:2px solid var(--ar-focus);outline-offset:2px}
+::selection{background:var(--ar-selection);color:var(--ar-fg-strong)}
+.num{font-family:var(--ar-font-mono);font-variant-numeric:tabular-nums}
 /* Chromium ignores ::-webkit-scrollbar once scrollbar-width is set, so the standard properties are for Firefox only; the Flow tree's right inset assumes this 8px gutter. */
-@supports not selector(::-webkit-scrollbar){.scroll{scrollbar-width:thin;scrollbar-color:#2A333D transparent}}
+@supports not selector(::-webkit-scrollbar){.scroll{scrollbar-width:thin;scrollbar-color:var(--ar-input) transparent}}
 .scroll::-webkit-scrollbar{width:8px}
-.scroll::-webkit-scrollbar-thumb{background:#2A333D;border-radius:4px;border:2px solid #0F1216}
+.scroll::-webkit-scrollbar-thumb{background:var(--ar-input);border-radius:4px;border:2px solid var(--ar-bg)}
 
 @keyframes draw{from{stroke-dasharray:var(--len) 4000;stroke-dashoffset:var(--len)}to{stroke-dasharray:var(--len) 4000;stroke-dashoffset:0}}
 @keyframes flow{to{stroke-dashoffset:-24}}
@@ -42,7 +113,7 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 .ico{display:block;animation:pop var(--t-state) var(--ease-out) backwards}
 /* Orca's working ring (AgentWorkingSpinner): one turn per second in 12 steps. */
 .spin{display:block;box-sizing:border-box;width:8px;height:8px;margin:2px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:pop var(--t-state) var(--ease-out) backwards,spin 1s steps(12,end) infinite}
-.head{display:flex;align-items:center;gap:8px;width:100%;height:24px;margin:0;padding:0 4px;border:0;border-radius:6px;background:transparent;text-align:left}
+.head{display:flex;align-items:center;gap:8px;width:100%;height:24px;margin:0;padding:0 4px;border:0;border-radius:var(--ar-radius-sm);background:transparent;text-align:left}
 /* The head sits 2px inside the row box; a zero offset lands the ring on the box edge. */
 .head:focus-visible{outline-offset:0}
 .word{transition:color var(--t-state) ease,opacity var(--t-fast) ease}
@@ -54,15 +125,15 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 .row:hover .acts,.row:focus-within .acts,.row.pinned .acts{opacity:1;pointer-events:auto}
 .row:hover .trail,.row:focus-within .trail{opacity:0}
 .row.pinned .trail{opacity:1}
-.qa{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:#9AA6B1;transition:background-color var(--t-fast) ease,color var(--t-fast) ease,transform 120ms var(--ease-out)}
-.qa:active,.qa.flash{transform:scale(.9);background:rgba(99,182,204,0.2);color:#EEF2F5}
+.qa{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:var(--ar-radius-sm);background:transparent;color:var(--ar-fg-soft);transition:background-color var(--t-fast) ease,color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.qa:active,.qa.flash{transform:scale(.9);background:var(--ar-hover-strong);color:var(--ar-fg-strong)}
 
-.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:6px;font-size:12.5px;transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,transform 120ms var(--ease-out)}
+.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--ar-radius-sm);font-size:12.5px;transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,transform 120ms var(--ease-out)}
 .act:active{transform:scale(.97)}
-.act-primary{background:#F2C14E;color:#1A1407;border:0;font-weight:600}
-.act-secondary{background:transparent;color:#F2C14E;border:1px solid rgba(242,193,78,0.34)}
+.act-primary{background:var(--ar-needs);color:var(--ar-on-status);border:0;font-weight:600}
+.act-secondary{background:transparent;color:var(--ar-needs);border:1px solid color-mix(in srgb,var(--ar-needs) 34%,transparent)}
 
-.lane{display:flex;align-items:center;width:100%;height:28px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;text-align:left;transition:background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.lane{display:flex;align-items:center;width:100%;height:28px;margin:0;padding:0;border:0;border-radius:var(--ar-radius-sm);background:transparent;text-align:left;transition:background-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
 .lane-run{animation:draw .7s var(--ease-out) backwards}
 .stream{animation:reveal 1.2s var(--ease-out) both}
 .bar{transform-origin:left center;animation:grow .8s var(--ease-out) both}
@@ -74,16 +145,16 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 
 .chip,.tool{transition:background-color var(--t-fast) ease,color var(--t-fast) ease,border-color var(--t-fast) ease,opacity var(--t-fast) ease}
 @media (hover:hover) and (pointer:fine){
-  .row:hover{background-color:rgba(217,224,230,0.035)}
+  .row:hover{background-color:var(--ar-hover)}
   /* !important: chip and tool colours are set inline per state. */
-  .chip[aria-pressed="false"]:hover{border-color:#3A4652 !important}
-  .tool:hover{color:#EEF2F5 !important;border-color:#3A4652 !important}
-  .tab[aria-selected="false"]:hover{color:#C3CCD4 !important}
-  .qa:hover{background:rgba(217,224,230,0.08);color:#EEF2F5}
-  .act-primary:hover{background:#F6CE6C}
-  .act-secondary:hover{background:rgba(242,193,78,0.08);border-color:rgba(242,193,78,0.55)}
-  .lane[aria-pressed="false"]:hover{background:rgba(217,224,230,0.035)}
-  .seg[aria-pressed="false"]:hover{color:#D9E0E6 !important}
+  .chip[aria-pressed="false"]:hover{border-color:var(--ar-border-hover) !important}
+  .tool:hover{color:var(--ar-fg-strong) !important;border-color:var(--ar-border-hover) !important}
+  .tab[aria-selected="false"]:hover{color:var(--ar-fg) !important}
+  .qa:hover{background:var(--ar-hover-strong);color:var(--ar-fg-strong)}
+  .act-primary:hover{background:var(--ar-needs-hover)}
+  .act-secondary:hover{background:color-mix(in srgb,var(--ar-needs) 8%,transparent);border-color:color-mix(in srgb,var(--ar-needs) 55%,transparent)}
+  .lane[aria-pressed="false"]:hover{background:var(--ar-hover)}
+  .seg[aria-pressed="false"]:hover{color:var(--ar-fg) !important}
 }
 @media (prefers-reduced-motion: reduce){
   .band,.current,.ring,.row,.ico,.spin,.more,.lane-run,.stream,.bar,.played .spin{animation:none}
@@ -97,42 +168,42 @@ button:focus-visible{outline:2px solid #63B6CC;outline-offset:2px}
 /* Shell: tabs, run header, states, toast. Sidebar is 320 to 420 px wide, designed at 380. */
 #app{height:100%}
 .shell{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
-.tabs{padding:8px 16px 0;display:flex;gap:16px;border-bottom:1px solid #1E252D;flex:none}
-.tab{background:transparent;border:0;border-bottom:2px solid transparent;padding:6px 0 8px;color:#7D8A96;font-weight:400}
-.tab[aria-selected="true"]{border-bottom-color:#63B6CC;color:#EEF2F5;font-weight:600}
+.tabs{padding:8px 16px 0;display:flex;gap:16px;border-bottom:1px solid var(--ar-border);flex:none}
+.tab{background:transparent;border:0;border-bottom:2px solid transparent;padding:6px 0 8px;color:var(--ar-muted-fg);font-weight:400}
+.tab[aria-selected="true"]{border-bottom-color:var(--ar-tab-mark);color:var(--ar-fg-strong);font-weight:600}
 
 .runhead{padding:12px 16px 8px;display:flex;flex-direction:column;gap:8px;flex:none}
 .titlerow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.runpick{display:inline-flex;align-items:center;gap:6px;min-width:0;height:30px;margin:0 0 0 -8px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:#EEF2F5;font-size:17px;font-weight:600;letter-spacing:-0.01em}
+.runpick{display:inline-flex;align-items:center;gap:6px;min-width:0;height:30px;margin:0 0 0 -8px;padding:0 8px;border:1px solid transparent;border-radius:var(--ar-radius-sm);background:transparent;color:var(--ar-fg-strong);font-size:17px;font-weight:600;letter-spacing:-0.01em}
 .runpick svg{flex:none}
 .ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.elapsed{flex:none;font-size:12px;color:#7D8A96}
-.runmenu{position:absolute;top:34px;left:-8px;right:-8px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:4px;background:#151A20;border:1px solid #2E3944;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,0.5);animation:fade var(--t-fast) ease backwards}
-.runopt{display:flex;align-items:center;gap:8px;width:100%;height:30px;margin:0;padding:0 8px;border:0;border-radius:6px;text-align:left;font-size:13px;color:#D9E0E6;background:transparent;transition:background-color var(--t-fast) ease}
-.runopt[aria-selected="true"]{background:#1B232B}
-@media (hover:hover) and (pointer:fine){.runopt[aria-selected="false"]:hover{background:rgba(217,224,230,0.05)}}
+.elapsed{flex:none;font-size:12px;color:var(--ar-muted-fg)}
+.runmenu{position:absolute;top:34px;left:-8px;right:-8px;z-index:5;display:flex;flex-direction:column;gap:2px;padding:4px;background:var(--ar-popover);border:1px solid var(--ar-input);border-radius:var(--ar-radius-md);box-shadow:var(--ar-shadow);animation:fade var(--t-fast) ease backwards}
+.runopt{display:flex;align-items:center;gap:8px;width:100%;height:30px;margin:0;padding:0 8px;border:0;border-radius:var(--ar-radius-sm);text-align:left;font-size:13px;color:var(--ar-fg);background:transparent;transition:background-color var(--t-fast) ease}
+.runopt[aria-selected="true"]{background:var(--ar-selected)}
+@media (hover:hover) and (pointer:fine){.runopt[aria-selected="false"]:hover{background:var(--ar-hover)}}
 .dot{flex:none;width:6px;height:6px;border-radius:50%}
-.runopt .note{flex:none;font-size:12px;color:#7D8A96}
-.runopt .note.waits{color:#F2C14E}
-.runopt .tok{flex:none;width:44px;text-align:right;color:#7D8A96}
+.runopt .note{flex:none;font-size:12px;color:var(--ar-muted-fg)}
+.runopt .note.waits{color:var(--ar-needs)}
+.runopt .tok{flex:none;min-width:44px;text-align:right;color:var(--ar-muted-fg)}
 .elsewhere{align-self:flex-start;max-width:100%;box-sizing:border-box;height:26px;padding:0 10px;font-size:12px;gap:4px}
 .elsewhere .dot{margin-right:2px}
 .elsewhere .ellipsis{min-width:0}
 
 .totals{display:flex;flex-direction:column;gap:4px}
 .totalrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;white-space:nowrap}
-.total{font-size:22px;line-height:28px;font-weight:500;letter-spacing:-0.02em;color:#EEF2F5}
-.muted{font-size:12px;color:#7D8A96}
+.total{font-size:22px;line-height:28px;font-weight:500;letter-spacing:-0.02em;color:var(--ar-fg-strong)}
+.muted{font-size:12px;color:var(--ar-muted-fg)}
 .rates{margin-left:auto;display:flex;align-items:baseline;gap:8px}
-.rate{font-size:12px;color:#63B6CC}
-.models{display:flex;gap:12px;font-size:11px;line-height:16px;color:#7D8A96;white-space:nowrap;overflow:hidden}
-.models b{font-weight:400;color:#A9B4BE}
+.rate{font-size:12px;color:var(--ar-working)}
+.models{display:flex;gap:12px;font-size:11px;line-height:16px;color:var(--ar-muted-fg);white-space:nowrap;overflow:hidden}
+.models b{font-weight:400;color:var(--ar-fg-soft)}
 
-.state{padding:24px 16px;color:#9AA6B1;line-height:20px}
-.banner{margin:12px 16px 0;padding:10px 12px;border-radius:8px;border:1px solid rgba(229,83,75,0.4);background:rgba(229,83,75,0.08);color:#F0A39C;font-size:12.5px;line-height:18px;flex:none}
+.state{padding:24px 16px;color:var(--ar-fg-soft);line-height:20px}
+.banner{margin:12px 16px 0;padding:10px 12px;border-radius:var(--ar-radius-md);border:1px solid color-mix(in srgb,var(--ar-failed) 40%,transparent);background:color-mix(in srgb,var(--ar-failed) 8%,transparent);color:var(--ar-failed-text);font-size:12.5px;line-height:18px;flex:none}
 .banner ul{margin:2px 0 0;padding-left:18px}
-.bannernote{margin-top:4px;color:#C98A84}
+.bannernote{margin-top:4px;color:var(--ar-failed-muted)}
 
-.toast{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10;padding:8px 12px;border-radius:8px;background:#1B232B;border:1px solid #2E3944;box-shadow:0 10px 28px rgba(0,0,0,0.5);color:#D9E0E6;font-size:12.5px;line-height:18px;animation:rise var(--t-state) var(--ease-out) backwards}
-.toast.bad{border-color:rgba(229,83,75,0.5);color:#F0A39C}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:10;padding:8px 12px;border-radius:var(--ar-radius-md);background:var(--ar-popover);border:1px solid var(--ar-input);box-shadow:var(--ar-shadow);color:var(--ar-fg);font-size:12.5px;line-height:18px;animation:rise var(--t-state) var(--ease-out) backwards}
+.toast.bad{border-color:color-mix(in srgb,var(--ar-failed) 50%,transparent);color:var(--ar-failed-text)}
 @media (prefers-reduced-motion: reduce){.runmenu,.toast{animation:none}}

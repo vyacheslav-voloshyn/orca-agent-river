@@ -1,11 +1,11 @@
 // Status words and colours per StatusKey, in chip order. Colour carries status only.
 export const STATUS = {
-  needs: { word: 'Needs you', color: '#F2C14E' },
-  working: { word: 'Working', color: '#63B6CC' },
-  quiet: { word: 'Quiet', color: '#E39257' },
-  blocked: { word: 'Blocked', color: '#B49AE0' },
-  done: { word: 'Done', color: '#8FB98A' },
-  failed: { word: 'Failed', color: '#E5534B' },
+  needs: { word: 'Needs you', color: 'var(--ar-needs)' },
+  working: { word: 'Working', color: 'var(--ar-working)' },
+  quiet: { word: 'Quiet', color: 'var(--ar-quiet)' },
+  blocked: { word: 'Blocked', color: 'var(--ar-blocked)' },
+  done: { word: 'Done', color: 'var(--ar-done)' },
+  failed: { word: 'Failed', color: 'var(--ar-failed)' },
 }
 
 // Takes a raw token count (as in the snapshot): 22000 -> 22.0k, 402000 -> 402k, 1073000 -> 1.07M.

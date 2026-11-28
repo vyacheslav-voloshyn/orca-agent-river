@@ -1,6 +1,6 @@
 // Flow tab: status chips, the river (bands from layoutFlow) and one row per agent with quick actions.
 // Visual spec: docs/design/mockups/Flow.dc.html (`flowVals`); markup classes shared with style.css.
-import { html, useState, useEffect, useMemo } from './vendor/preact-htm.js'
+import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from './vendor/preact-htm.js'
 import { layoutFlow } from './river.js'
 import { STATUS, fmtK, clock, fmtRate } from './format.js'
 import { ACTION_ICONS, STATUS_ICONS, COLLAPSE } from './icons.js'
@@ -82,14 +82,17 @@ function clockText(a, now) {
   return clock(ms)
 }
 
-function metaText(a) {
-  return a.model ? a.kind + ' · ' + a.model.toLowerCase() : a.kind
-}
-function tokenText(a) {
-  return fmtK(a.tokens) + (a.status === 'working' ? ' · ' + fmtRate(a.rateKPerMin) + '/min' : '')
+// Kind, model, tokens, rate, transcript note and clock. Each separator belongs to the part that
+// can drop, so a dropped part takes its separator along. The drop order lives in flow.css.
+function Meta({ a, now }) {
+  const sep = '\u00a0·\u00a0'
+  return html`<div class="num meta">
+    ${a.model && html`<span class="m-kind">${a.kind + sep}</span>`}<span class="m-model">${a.model ? a.model.toLowerCase() : a.kind}</span><span class="m-tok">${sep + fmtK(a.tokens)}</span>${a.status === 'working' && html`<span class="m-rate">${sep + fmtRate(a.rateKPerMin)}/min</span>`}${!a.transcript && html`<span class="m-notx">${sep}no transcript</span>`}
+    <span class="clock">${clockText(a, now)}</span>
+  </div>`
 }
 
-const stepColor = (a) => (a.status === 'failed' ? '#F0A39C' : a.status === 'quiet' ? '#E8B58C' : ended(a) ? '#8C98A3' : '#A9B4BE')
+const stepColor = (a) => (a.status === 'failed' ? 'var(--ar-failed-text)' : a.status === 'quiet' ? 'var(--ar-quiet-text)' : ended(a) ? 'var(--ar-muted-fg)' : 'var(--ar-fg-soft)')
 
 function Glyph({ icon, size = 14 }) {
   return html`<svg width=${size} height=${size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -148,7 +151,26 @@ export function Flow({ snap, now, act }) {
     return () => document.removeEventListener('keydown', esc)
   }, [confirmId])
 
-  const layout = useMemo(() => layoutFlow(agents, { collapseDone, focusId, filter }), [agents, collapseDone, focusId, filter])
+  // Needs-you cards differ in height (one or two lines of ask, a reply field), so the layout takes
+  // each card's measured height. A card resizes when the panel width or the font changes.
+  const treeRef = useRef(null)
+  const [cardHeights, setCardHeights] = useState({})
+  const measureRef = useRef(null)
+  measureRef.current = () => {
+    const next = {}
+    for (const el of treeRef.current?.querySelectorAll('.row.card') ?? []) next[el.dataset.id] = el.offsetHeight
+    const same = Object.keys(next).length === Object.keys(cardHeights).length && Object.keys(next).every((id) => next[id] === cardHeights[id])
+    if (!same) setCardHeights(next)
+  }
+  const observer = useMemo(() => new ResizeObserver(() => measureRef.current()), [])
+  useEffect(() => () => observer.disconnect(), [])
+  useLayoutEffect(() => {
+    observer.disconnect()
+    for (const el of treeRef.current?.querySelectorAll('.row.card') ?? []) observer.observe(el)
+    measureRef.current()
+  }, [agents])
+
+  const layout = useMemo(() => layoutFlow(agents, { collapseDone, focusId, filter, cardHeights }), [agents, collapseDone, focusId, filter, cardHeights])
   const branch = useMemo(() => branchOf(agents, focusId), [agents, focusId])
   const bandOf = new Map(layout.bands.map((b) => [b.id, b]))
   const root = agents.find((a) => a.depth === 0)
@@ -200,8 +222,8 @@ export function Flow({ snap, now, act }) {
         ${ORDER.map((k) => {
           const on = filter === k
           return html`<button type="button" key=${k} class="chip" aria-pressed=${on ? 'true' : 'false'} onClick=${() => setFilter(on ? null : k)}
-            style=${'opacity:' + (counts[k] || on ? 1 : 0.55) + ';' + (on ? 'background:' + STATUS[k].color + ';color:#0F1216;border-color:' + STATUS[k].color : '')}>
-            <span class="dot" style=${'background:' + (on ? '#0F1216' : STATUS[k].color)} aria-hidden="true"></span>${STATUS[k].word}<span class="num count">${counts[k]}</span>
+            style=${'opacity:' + (counts[k] || on ? 1 : 0.55) + ';' + (on ? 'background:' + STATUS[k].color + ';color:var(--ar-on-status);border-color:' + STATUS[k].color : '')}>
+            <span class="dot" style=${'background:' + (on ? 'var(--ar-on-status)' : STATUS[k].color)} aria-hidden="true"></span>${STATUS[k].word}<span class="num count">${counts[k]}</span>
           </button>`
         })}
       </div>
@@ -216,7 +238,7 @@ export function Flow({ snap, now, act }) {
     </div>
 
     <div class="scroll flowscroll">
-      <div class="tree" role="list" aria-label="Agents" style=${'height:' + layout.height + 'px'}>
+      <div class="tree" ref=${treeRef} role="list" aria-label="Agents" style=${'height:' + layout.height + 'px'}>
         <svg class="river" width="100%" height=${layout.height} aria-hidden="true">
           ${agents.map((a) => {
             const b = bandOf.get(a.id)
@@ -243,14 +265,14 @@ export function Flow({ snap, now, act }) {
           const confirm = confirmId === a.id
           const boxLeft = row.x - 10
           const cls = 'row' + (focused ? ' pinned' : '') + (needs ? ' card' : '') + (row.compact ? ' compact' : '') + (focused && !needs ? ' focused' : '') + (output || confirm ? ' raised' : '')
-          return html`<div key=${a.id} class=${cls} role="listitem" onMouseEnter=${() => setHover(a.id)} onMouseLeave=${() => setHover(null)}
+          return html`<div key=${a.id} data-id=${a.id} class=${cls} role="listitem" onMouseEnter=${() => setHover(a.id)} onMouseLeave=${() => setHover(null)}
             style=${'transform:translate(' + boxLeft + 'px,' + row.top + 'px);width:calc(100% - ' + (boxLeft + 2) + 'px);animation-delay:' + (220 + i * 40) + 'ms;opacity:' + (dimmed(a) ? 0.3 : 1)}>
             <button type="button" class="head" aria-pressed=${focused ? 'true' : 'false'} title=${a.depth === 0 || focused ? 'Show all agents' : 'Focus this branch'}
               onClick=${() => setFocus(a.depth === 0 || focused ? null : a.id)} style=${focused ? 'padding-right:' + (keys.length * 24 + 4) + 'px' : ''}>
               <span class="sicon" style=${'color:' + STATUS[a.status].color} aria-hidden="true"><${StatusIcon} status=${a.status} /></span>
               <span class=${'name' + (a.depth === 0 ? ' root' : '') + (ended(a) ? ' ended' : '')}>${a.name}</span>
               ${row.compact && html`<span class="num trail brief">${fmtK(a.tokens)}${span(a, now) != null ? ' · ' + clock(span(a, now)) : ''}</span>`}
-              <span class="word trail" style=${'color:' + (row.compact ? '#7F9C7B' : STATUS[a.status].color)}>${word(a)}</span>
+              <span class="word trail" style=${'color:' + (row.compact ? 'var(--ar-done-dim)' : STATUS[a.status].color)}>${word(a)}</span>
             </button>
 
             ${confirm
@@ -277,10 +299,7 @@ export function Flow({ snap, now, act }) {
 
             ${!row.compact && !needs && html`<div class="more">
               <div class="step" style=${'color:' + stepColor(a)} title=${a.step}>${a.step}</div>
-              <div class="num meta">
-                <span class="metatext">${metaText(a)}</span><span class="tok">\u00a0· ${tokenText(a)}</span>${!a.transcript && html`<span class="notx">\u00a0· no transcript</span>`}
-                <span class="clock">${clockText(a, now)}</span>
-              </div>
+              <${Meta} a=${a} now=${now} />
             </div>`}
 
             ${needs && html`<${AskCard} a=${a} snap=${snap} now=${now} busy=${busy} draft=${drafts[a.id] || ''}
@@ -342,10 +361,7 @@ function AskCard({ a, snap, now, busy, draft, fallback, onDraft, onOpenChat, onC
   const text = ask?.text || a.step
   return html`<div class="more askcard">
     <p class="asktext" title=${text}>${text}</p>
-    <div class="num meta">
-      <span class="metatext">${metaText(a)}</span><span class="tok">\u00a0· ${tokenText(a)}</span>${!a.transcript && html`<span class="notx">\u00a0· no transcript</span>`}
-      <span class="clock">${clockText(a, now)}</span>
-    </div>
+    <${Meta} a=${a} now=${now} />
     <div class="cardacts">${actions}</div>
   </div>`
 }
