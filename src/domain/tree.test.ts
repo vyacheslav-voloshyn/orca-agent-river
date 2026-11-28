@@ -136,3 +136,26 @@ test('a run without a coordinator session still has its coordinator node', () =>
   assert.deepEqual(shape(nodes), [['c:r1', null, 0], ['d:A', 'c:r1', 1]])
   assert.equal(nodes[0].orcaSessionId, null)
 })
+
+test('a retry back on an earlier chat does not list that chat as earlier', () => {
+  const nodes = buildTree(run, [
+    d('A', 1, { assigneeOrcaSessionId: 's1', status: 'failed' }),
+    d('B', 2, { assigneeOrcaSessionId: 's2', status: 'failed', retryOfDispatchId: 'A' }),
+    d('C', 3, { assigneeOrcaSessionId: 's1', retryOfDispatchId: 'B' })
+  ], noSubs)
+  const a = nodes.find((n) => n.id === 'd:A')!
+  assert.equal(a.orcaSessionId, 's1')
+  assert.deepEqual(a.earlierSessionIds, ['s2'])
+})
+
+test('an earlier chat that a later dispatch took over is counted only there', () => {
+  const nodes = buildTree(run, [
+    d('A', 1, { assigneeOrcaSessionId: 's1', status: 'failed' }),
+    d('B', 2, { assigneeOrcaSessionId: 's2', retryOfDispatchId: 'A' }),
+    d('X', 3, { assigneeOrcaSessionId: 's1' })
+  ], noSubs)
+  const a = nodes.find((n) => n.id === 'd:A')!
+  const x = nodes.find((n) => n.id === 'd:X')!
+  assert.deepEqual([a.orcaSessionId, a.earlierSessionIds], ['s2', []])
+  assert.equal(x.orcaSessionId, 's1')
+})

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSnapshot, isLive } from './runs.ts'
+import { buildSnapshot, isLive, liveRuns, transcriptSessions } from './runs.ts'
 import { emptySummary } from './transcript.ts'
 import type {
   AgentView, DispatchRow, OrcaState, RunRow, SessionInfo, SubagentMeta, TaskRow, TranscriptSummary, World
@@ -432,6 +432,22 @@ test('a retry folds the failed attempt into one row with the retry\'s status', (
   }
 })
 
+test('a retry back on its first chat counts that chat\'s tokens once', () => {
+  const w = world({
+    runs: [runRow('r1', 'sC')],
+    tasks: [task('t1', 'r1', 'flaky')],
+    dispatches: [
+      dispatch('A1', 'r1', 1, { taskId: 't1', assigneeOrcaSessionId: 's1', status: 'failed', completedAt: T0 + 5 * MIN }),
+      dispatch('A2', 'r1', 6, { taskId: 't1', assigneeOrcaSessionId: 's2', status: 'failed', completedAt: T0 + 9 * MIN, retryOfDispatchId: 'A1' }),
+      dispatch('A3', 'r1', 10, { taskId: 't1', assigneeOrcaSessionId: 's1', retryOfDispatchId: 'A2' })
+    ],
+    sessions: new Map([session('sC', ['cC']), session('s1', ['c1']), session('s2', ['c2'])]),
+    transcripts: new Map([['cC', tx('Opus', NOW - MIN)], ['c1', tx('Sonnet', NOW - MIN, {}, 1000)], ['c2', tx('Sonnet', NOW - 20 * MIN, {}, 2000)]])
+  })
+  const workers = buildSnapshot(w, NOW, OPTS).run!.agents.filter((a) => a.kind === 'worker')
+  assert.deepEqual(workers.map((a) => [a.id, a.tokens]), [['d:A1', 3000]])
+})
+
 test('the run view carries its activity and each agent its last output time', () => {
   const lastAt = NOW - 10 * MIN
   const run = buildSnapshot(oneWorker({ lastAt }), NOW, OPTS).run!
@@ -488,6 +504,34 @@ test('orchestration runs are not ad-hoc', () => {
   const s = buildSnapshot({ ...oneWorker({ lastAt: NOW - MIN }) }, NOW, OPTS)
   assert.deepEqual(s.runs.map((r) => r.adhoc), [false])
   assert.equal(s.run!.adhoc, false)
+  assert.equal(s.run!.allowedActions, null)
+})
+
+test('an ad-hoc run allows only Open chat and Read output', () => {
+  assert.deepEqual(buildSnapshot(adhocWorld(), NOW, OPTS).run!.allowedActions, ['openChat', 'readOutput'])
+})
+
+test('liveRuns gives each live run the row it is built on; an ad-hoc run\'s stands its root chat as coordinator', () => {
+  const w = oneWorker({ lastAt: NOW - MIN })
+  const a = adhocWorld()
+  const runs = liveRuns({ ...a, runs: w.runs, tasks: w.tasks, dispatches: w.dispatches, sessions: new Map([...w.sessions, ...a.sessions]), transcripts: new Map([...w.transcripts, ...a.transcripts]) }, NOW)
+  assert.deepEqual(runs.map(({ row, adhoc }) => [row.id, row.coordinatorOrcaSessionId, adhoc?.id ?? null]), [
+    ['r1', 'sC', null],
+    ['adhoc:r::/w/top', 'sT', 'adhoc:r::/w/top']
+  ])
+})
+
+// An ad-hoc run's transcripts are read only once it is live; before that, only Orca state and the
+// file's last write tell.
+test('transcriptSessions: every run\'s chats, and the members of ad-hoc runs that are live', () => {
+  const idle = { ...adhocWorld({ childState: 'done' }), transcripts: new Map<string, TranscriptSummary>() }
+  const old = NOW - 2 * 60 * MIN
+  const ended = oneWorker({ coordinatorOpen: false, taskStatus: 'completed', dispatchStatus: 'completed', lastAt: old })
+  const w = { ...idle, runs: ended.runs, dispatches: ended.dispatches }
+  assert.deepEqual([...transcriptSessions(w, NOW, () => old)].sort(), ['s-A', 'sC'])
+  assert.deepEqual([...transcriptSessions(w, NOW, (id) => (id === 'sK' ? NOW - MIN : null))].sort(), ['s-A', 'sC', 'sK', 'sT'])
+  const busy = { ...w, orcaStates: new Map([['cK', state('working')]]) }
+  assert.deepEqual([...transcriptSessions(busy, NOW, () => null)].sort(), ['s-A', 'sC', 'sK', 'sT'])
 })
 
 test("focusing a coordinator's worktree shows its run, not an ad-hoc run there", () => {

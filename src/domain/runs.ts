@@ -4,7 +4,7 @@ import type {
 import { buildActivity } from './activity.ts'
 import { deriveStatus, gateAsk } from './status.ts'
 import type { StatusInput, StatusResult } from './status.ts'
-import { adhocRuns } from './adhoc.ts'
+import { ADHOC_ACTIONS, adhocRuns } from './adhoc.ts'
 import type { AdhocRun } from './adhoc.ts'
 import { buildSessionTree, buildTree } from './tree.ts'
 import type { TreeNode } from './tree.ts'
@@ -33,24 +33,50 @@ export function isLive(world: World, run: RunRow, now: number): boolean {
     world.dispatches.some((d) => d.runId === run.id && dispatchActive(d))
 }
 
+// When an Orca session's transcript was last written, for a session whose transcript the world
+// does not hold yet; null when unknown.
+export type LastWrite = (orcaSessionId: string) => number | null
+
 // Every member of an ad-hoc run has its chat open, so an open chat alone is no sign of work: the
 // run is live while a member is busy in Orca or wrote its transcript within the activity window.
-export function isAdhocLive(world: World, adhoc: AdhocRun, now: number): boolean {
+export function isAdhocLive(world: World, adhoc: AdhocRun, now: number, lastWrite: LastWrite = () => null): boolean {
   const ids = adhoc.members.map((m) => m.orcaSessionId)
   const busy = ids.some((id) => {
     const state = newestState(world, world.sessions.get(id)?.claudeSessionIds ?? [])?.state
     return state !== undefined && state !== 'done'
   })
-  const last = lastActivity(world, ids)
-  return busy || (last !== null && now - last <= ACTIVITY_WINDOW_MS)
+  if (busy) return true
+  const recent = (at: number | null) => at !== null && now - at <= ACTIVITY_WINDOW_MS
+  return recent(lastActivity(world, ids)) || ids.some((id) => recent(lastWrite(id)))
+}
+
+// A live run with the row it is built on: an orchestration run's own row, or for an ad-hoc run a
+// stand-in row (see adhocRow).
+export type LiveRun = { row: RunRow; adhoc: AdhocRun | null }
+
+export function liveRuns(world: World, now: number, lastWrite?: LastWrite): LiveRun[] {
+  const live = world.runs.filter((r) => isLive(world, r, now))
+  return [
+    ...live.map((row) => ({ row, adhoc: null })),
+    ...adhocRuns(world, new Set(live.map((r) => r.id)))
+      .filter((a) => isAdhocLive(world, a, now, lastWrite))
+      .map((a) => ({ row: adhocRow(world, a, now), adhoc: a }))
+  ]
+}
+
+// The Orca sessions whose transcripts the worker reads: every run's coordinator and assignees, as
+// a run's liveness comes from its transcripts, and the members of live ad-hoc runs. An ad-hoc run's
+// transcripts are not read until it is live, so `lastWrite` tells a recent write without them.
+export function transcriptSessions(world: World, now: number, lastWrite: LastWrite): Set<string> {
+  const ids = new Set<string>()
+  for (const r of world.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
+  for (const d of world.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
+  for (const { adhoc } of liveRuns(world, now, lastWrite)) for (const m of adhoc?.members ?? []) ids.add(m.orcaSessionId)
+  return ids
 }
 
 export function buildSnapshot(world: World, now: number, opts: SnapshotOptions): Snapshot {
-  const live = world.runs.filter((r) => isLive(world, r, now))
-  const built = [
-    ...live.map((r) => buildRun(world, r, now, opts.quietMin, null)),
-    ...adhocRuns(world, new Set(live.map((r) => r.id))).filter((a) => isAdhocLive(world, a, now)).map((a) => buildRun(world, adhocRow(world, a, now), now, opts.quietMin, a))
-  ]
+  const built = liveRuns(world, now).map(({ row, adhoc }) => buildRun(world, row, now, opts.quietMin, adhoc))
   built.sort((a, b) => b.lastActivity - a.lastActivity)
   const focused = world.focusedWorkspaceId
   const waiting = built.filter((b) => b.waitingSince !== null).sort((a, b) => b.waitingSince! - a.waitingSince!)
@@ -227,6 +253,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number, adho
   return {
     view: {
       id: run.id, objective: run.objective, createdAt: run.createdAt, waitingCount: waits.length, adhoc: adhoc !== null,
+      allowedActions: adhoc ? [...ADHOC_ACTIONS] : null,
       tokens: totalShown(total), costUsd: costUsd(total),
       rateKPerMin: agents.filter((a) => a.status === 'working').reduce((sum, a) => sum + a.rateKPerMin, 0),
       byModel, agents,

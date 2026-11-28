@@ -78,6 +78,9 @@ export function buildTree(
     }
     if (earlier?.kind !== 'coordinator') holder.set(s, node)
   }
+  // A chat some node holds is counted there, so no node also counts it as an earlier attempt: a
+  // retry can come back to an earlier chat, and a later dispatch can take one over.
+  for (const node of workers) node.earlierSessionIds = node.earlierSessionIds.filter((s) => !holder.has(s))
 
   const nodeOf = (dispatchId: string): TreeNode | undefined => {
     const r = byId.get(dispatchId)

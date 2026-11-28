@@ -458,13 +458,17 @@ as recorded, the `ar11-*` rows with `origin: orchestration` and `orchestrationRu
 
 This is the only CLI call used for reading data; the plugin still reads no other file under
 `~/.config/orca`. It runs at start, every 30 s, and when a chat
-appears whose `workspaceId` the last listing does not have (at most once per 5 s); 150 ms each. On
-an error the last listing stays and the worker logs it; a `truncated` listing is used as it is.
+appears whose `workspaceId` the last good listing was not asked about (at most once per 5 s); 150 ms
+each. A worktree that listing lacked (deleted, its tab still open) waits for the 30 s pace, so it
+does not keep the CLI running every 5 s (`lineageWait` in `src/sources/lineage.ts`). On an error the
+last listing stays, the worker logs it and keeps the 30 s pace until a listing succeeds; a `truncated` listing is used as it is.
 Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents (`workspaceLineage`)
 and parents in another Orca store (`crossStoreParent`) are left out.
 
 **Members.** A member is a Claude chat session (`agent_session_records`) whose chat is open (a row
-in `agent_session_tabs`) and which no live run uses as its coordinator or as a dispatch assignee.
+in `agent_session_tabs`), which has at least one Claude session id (a chat of another provider, or
+one not recorded yet, has no transcript or state and would keep its parent Blocked), and which no
+live run uses as its coordinator or as a dispatch assignee.
 Chats only in this version: a terminal agent has no session record, so the plugin has no Orca
 session id, no open-tab signal and no worktree for it from its databases; terminal agents are left
 out.
@@ -490,7 +494,10 @@ Subagents nest under their session as in runs.
 
 **Liveness.** A pseudo-run is live while its root and at least one branch are members (chat open),
 and some member is `working`, `blocked` or `waiting` in Orca or wrote its transcript in the last
-60 min. So idle chats left open do not keep it in the dropdown.
+60 min. So idle chats left open do not keep it in the dropdown. Transcripts are read only for
+the members of a live pseudo-run, so before they are read a recent write is told by the transcript
+file's modification time (`transcriptSessions` in `src/domain/runs.ts`, which also names every
+run's chats).
 
 **Status.** The run rules, with the session in the worker's place: Needs you for Orca `blocked` or
 `waiting`; Blocked ("Waiting for N sessions") when idle while a descendant is live; Done when idle
@@ -506,7 +513,9 @@ run row whose coordinator is the root session, so focusing the top worktree show
 and the status bar count pseudo-runs like runs.
 
 **Actions.** Open chat (`workspace.open` with the session's workspace) and Read output (transcript
-tail). The panel offers only these two, and the worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
+tail). The snapshot's run view carries them as `allowedActions` (`ADHOC_ACTIONS` in
+`src/domain/adhoc.ts`, null for an orchestration run); the panel offers only these two, and the
+worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
 or Deny.
 
 Only live runs count (decided by the coordinator on 2026-11-28): a run that is not live is not

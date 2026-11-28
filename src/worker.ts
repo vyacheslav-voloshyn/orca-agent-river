@@ -1,18 +1,18 @@
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
-  ActionRequest, RunRow, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World, WorktreeRow
+  ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World, WorktreeRow
 } from './domain/types.ts'
-import { adhocRuns } from './domain/adhoc.ts'
-import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
+import { buildSnapshot, isLive, liveRuns, statusBarItem, transcriptSessions } from './domain/runs.ts'
 import { applyEntry, emptySummary, parseLine, stepsFromTail } from './domain/transcript.ts'
 import { createActions, SEND_MODE } from './actions.ts'
 import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
 import { openOrchestration } from './sources/orchestration.ts'
 import type { OrchestrationReader } from './sources/orchestration.ts'
-import { readWorktrees } from './sources/lineage.ts'
+import { lineageWait, readWorktrees } from './sources/lineage.ts'
 import { findTranscript, openSessions } from './sources/sessions.ts'
 import type { SessionsReader } from './sources/sessions.ts'
 import { JsonlTail, listSubagents, tailText, TranscriptWatcher } from './sources/transcripts.ts'
@@ -24,10 +24,6 @@ const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
-// Lineage changes only when a worktree is created or moved, so it is listed slowly, and sooner when
-// an open chat sits in a worktree the last listing does not have.
-const LINEAGE_MS = 30_000
-const LINEAGE_SOON_MS = 5_000
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
 type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
@@ -53,6 +49,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let worktrees: WorktreeRow[] = []
   let worktreesAt = -Infinity
   let worktreesReading = false
+  let worktreesAnswered = new Set<string>()
+  let worktreesFailed = false
   let pickedRunId: string | null = null
   let lastFocused: string | null = null
   let quietMin = 3
@@ -64,8 +62,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const files = new Map<string, Transcript>()
   const byPath = new Map<string, Transcript>()
   const subagents = new Map<string, SubagentMeta[]>()
-  // Sessions searched once without a hit; finished ones are not searched again.
-  const searched = new Set<string>()
+  // Where a Claude session's transcript was found, null without a hit. Searched once; an active
+  // session is searched again until found.
+  const located = new Map<string, string | null>()
   let watched = new Set<string>()
 
   const watcher = new TranscriptWatcher({
@@ -96,6 +95,27 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       read(t)
     }
     return t
+  }
+
+  function locate(s: SessionInfo, cid: string, again: boolean): string | null {
+    if (again || !located.has(cid)) located.set(cid, findTranscript(PROJECTS_DIR, s.path, cid))
+    return located.get(cid)!
+  }
+
+  // The newest write of a session's transcripts that are not read yet, from the file's mtime.
+  function lastWrite(orcaSessionId: string): number | null {
+    const s = sessions.get(orcaSessionId)
+    let last: number | null = null
+    for (const cid of s?.claudeSessionIds ?? []) {
+      if (files.has(cid)) continue
+      const path = locate(s!, cid, false)
+      if (!path) continue
+      try {
+        const at = statSync(path).mtimeMs
+        if (last === null || at > last) last = at
+      } catch {}
+    }
+    return last
   }
 
   // A database that failed to open, or failed a read, is tried again after REOPEN_MS.
@@ -187,20 +207,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const w = world()
     const active = activeSessions(w, now)
     // Every open chat is read from the database for the lineage; transcripts only for those in a
-    // run or an ad-hoc run.
-    const liveRunIds = new Set(w.runs.filter((r) => isLive(w, r, now)).map((r) => r.id))
-    const shown = new Set(adhocRuns(w, liveRunIds).flatMap((a) => a.members.map((m) => m.orcaSessionId)))
-    for (const r of rows.runs) if (r.coordinatorOrcaSessionId) shown.add(r.coordinatorOrcaSessionId)
-    for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) shown.add(d.assigneeOrcaSessionId)
+    // run or a live ad-hoc run.
+    const shown = transcriptSessions(w, now, lastWrite)
     const live = new Set<string>()
     for (const s of sessions.values()) {
       if (!shown.has(s.orcaSessionId)) continue
       const on = active.has(s.orcaSessionId)
       for (const cid of s.claudeSessionIds) {
         let t = files.get(cid)
-        if (!t && (on || !searched.has(cid))) {
-          searched.add(cid)
-          const path = findTranscript(PROJECTS_DIR, s.path, cid)
+        if (!t) {
+          const path = locate(s, cid, on)
           if (path) t = track(cid, path)
         }
         if (!t) continue
@@ -224,23 +240,29 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   // Without a CLI there is no lineage and so no ad-hoc runs; a failed listing keeps the last one.
+  // The open worktrees are taken when the listing is asked for, so a worktree created during the call
+  // is not counted as answered.
   function refreshWorktrees(now: number): void {
     const cli = findCli(cliPath)
     if (!cli || worktreesReading) return
-    const known = new Set(worktrees.map((w) => w.id))
-    const unknown = [...sessions.values()].some((s) => s.open && s.workspaceId?.includes('::') && !known.has(s.workspaceId))
-    if (now - worktreesAt < (unknown ? LINEAGE_SOON_MS : LINEAGE_MS)) return
+    const openIds = [...sessions.values()].flatMap((s) => (s.open && s.workspaceId?.includes('::') ? [s.workspaceId] : []))
+    if (now - worktreesAt < lineageWait(openIds, worktreesAnswered, worktreesFailed)) return
     worktreesAt = now
     worktreesReading = true
     readWorktrees(cli).then(
       ({ rows: listed, truncated }) => {
         if (truncated) orca.log(`worktree list is truncated at ${listed.length} rows`)
+        worktreesFailed = false
+        worktreesAnswered = new Set([...openIds, ...listed.map((w) => w.id)])
         if (JSON.stringify(listed) !== JSON.stringify(worktrees)) {
           worktrees = listed
           schedule()
         }
       },
-      (err: unknown) => orca.log(`worktree list: ${messageOf(err)}`)
+      (err: unknown) => {
+        worktreesFailed = true
+        orca.log(`worktree list: ${messageOf(err)}`)
+      }
     ).finally(() => { worktreesReading = false })
   }
 
@@ -309,10 +331,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   function find(runId: string, agentId: string): ActionTarget | null {
     const run = snapshot(runId).run
-    // An ad-hoc run has no row; its actions need none.
-    const row: RunRow | undefined = run?.adhoc
-      ? { id: run.id, objective: run.objective, coordinatorOrcaSessionId: null, coordinatorHandle: null, createdAt: run.createdAt, updatedAt: run.createdAt }
-      : rows.runs.find((r) => r.id === runId)
+    const row = liveRuns(world(), Date.now()).find((r) => r.row.id === runId)?.row
     const agent = run?.id === runId ? run.agents.find((a) => a.id === agentId) : undefined
     if (!run || !row || !agent) return null
     let transcriptPath: string | null = null

@@ -83,6 +83,7 @@ export type AgentView = {
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
   adhoc: boolean                   // built from worktree lineage, not an orchestration run; id `adhoc:<worktreeId>`
+  allowedActions: ActionName[] | null // the only actions the worker takes on this run's agents; null: every action
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]
   agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
@@ -108,8 +109,8 @@ export type Snapshot = {
 // plugin.request names: 'river.snapshot' (null) -> Snapshot; 'river.pickRun' ({ runId }) -> Snapshot;
 // 'river.action' (ActionRequest) -> ActionResult;
 // 'river.agentSteps' ({ runId, agentId }) -> { steps: Step[] }: the agent's last steps from the end of
-// its own transcript only, read in windows of 64, 128, then 256 KiB until 8 steps are found; empty
-// without a transcript or for an unknown agent.
+// its own transcript only, read in windows of 64, 128, then 256 KiB until 8 steps are found, then
+// up to 1 MiB when none is; empty without a transcript or for an unknown agent.
 // panels.post name: 'river.changed', payload Snapshot.
 export type ActionName = 'openChat' | 'openWorktree' | 'readOutput' | 'stop' | 'retry' | 'merge' | 'reviewDiff' | 'reply' | 'deny' | 'resolveGate'
 export type ActionRequest = { action: ActionName; runId: string; agentId: string; text?: string; option?: string; gateId?: string }

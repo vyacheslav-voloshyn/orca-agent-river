@@ -34,7 +34,7 @@ const READ_MAX_MS = 10_000
 
 export type ActionTarget = {
   run: RunView
-  row: RunRow // RunView carries no coordinator handle, which gate-resolve and deny need as `--from`; a stand-in for an ad-hoc run
+  row: RunRow // the row the run is built on (liveRuns); RunView carries no coordinator handle, which gate-resolve and deny need as `--from`
   agent: AgentView
   transcriptPath: string | null
 }
@@ -152,8 +152,7 @@ export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise
     const { run, row, agent, transcriptPath } = target
     const ask = agent.ask
     if (req.action === 'deny' && !DENY_ENABLED) return NOT_SUPPORTED
-    // An ad-hoc run is linked only through worktree lineage; the plugin does not act on its chats.
-    if (run.adhoc && req.action !== 'openChat' && req.action !== 'readOutput') return NOT_SUPPORTED
+    if (run.allowedActions && !run.allowedActions.includes(req.action)) return NOT_SUPPORTED
     const needsCli = req.action !== 'openChat' && req.action !== 'openWorktree'
     const cli = needsCli ? deps.cli() : null
     if (needsCli && !cli && !(req.action === 'readOutput' && agent.kind !== 'worker')) {
