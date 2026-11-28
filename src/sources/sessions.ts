@@ -12,11 +12,14 @@ export type SessionsReader = {
   // The baseline is taken at open, so the caller reads once unconditionally after opening.
   changed(): boolean
   read(orcaSessionIds: string[]): Map<string, SessionInfo>
+  openIds(): string[] // sessions with an open chat tab
   close(): void
 }
 
 type SessionRecord = {
   location?: { workspaceId?: unknown }
+  conversationName?: unknown
+  createdAt?: unknown
   providerHandleChain?: { handle?: { provider?: unknown; sessionId?: unknown } }[]
 }
 
@@ -29,6 +32,7 @@ export function openSessions(path: string): { ok: true; reader: SessionsReader }
   const records = db.prepare(`SELECT session_id, record_json FROM agent_session_records WHERE ${ids}`)
   // A row per open chat tab; Orca removes it when the chat closes.
   const tabs = db.prepare(`SELECT DISTINCT session_id FROM agent_session_tabs WHERE ${ids}`)
+  const allTabs = db.prepare('SELECT DISTINCT session_id FROM agent_session_tabs')
   return {
     ok: true,
     reader: {
@@ -43,6 +47,7 @@ export function openSessions(path: string): { ok: true; reader: SessionsReader }
         }
         return out
       },
+      openIds: () => allTabs.all().map((r) => r.session_id as string),
       close: () => db.close()
     }
   }
@@ -60,7 +65,11 @@ function toSession(orcaSessionId: string, raw: string, open: boolean): SessionIn
   // Worktrees are `<repoId>::<path>`; folder workspaces are `folder:<uuid>` and carry no path.
   const workspaceId = typeof rec.location?.workspaceId === 'string' ? rec.location.workspaceId : null
   const sep = workspaceId?.indexOf('::') ?? -1
-  return { orcaSessionId, claudeSessionIds, workspaceId, path: sep >= 0 ? workspaceId!.slice(sep + 2) : null, open }
+  return {
+    orcaSessionId, claudeSessionIds, workspaceId, path: sep >= 0 ? workspaceId!.slice(sep + 2) : null, open,
+    title: typeof rec.conversationName === 'string' && rec.conversationName ? rec.conversationName : null,
+    createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : null
+  }
 }
 
 export function encodeProjectDir(absPath: string): string {

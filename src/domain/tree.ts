@@ -93,9 +93,36 @@ export function buildTree(
     parent.set(node.id, p && p !== node ? p.id : coordinator.id)
   }
 
+  return attach(coordinator, workers, parent, subagentsOf)
+}
+
+// An ad-hoc run's sessions, `o:<orcaSessionId>`, in depth-first pre-order: the first member is the
+// root, every other member names its parent session, and siblings keep the members' order.
+export function buildSessionTree(
+  members: { orcaSessionId: string; parentOrcaSessionId: string | null }[],
+  subagentsOf: (orcaSessionId: string) => SubagentEntry[]
+): TreeNode[] {
+  const node = (orcaSessionId: string): TreeNode => ({
+    id: `o:${orcaSessionId}`, kind: 'session', parentId: null, depth: 0, dispatches: [],
+    orcaSessionId, earlierSessionIds: [], subagent: null, superseded: false
+  })
+  const root = node(members[0].orcaSessionId)
+  const sessions = members.slice(1).map((m) => node(m.orcaSessionId))
+  const parent = new Map(members.slice(1).map((m) => [`o:${m.orcaSessionId}`, m.parentOrcaSessionId ? `o:${m.parentOrcaSessionId}` : root.id]))
+  return attach(root, sessions, parent, subagentsOf)
+}
+
+// Hangs each owner's subagents under the node that spawned them, then walks from the root.
+// `parent` holds the owners' parents and receives the subagents'.
+function attach(
+  root: TreeNode,
+  owners: TreeNode[],
+  parent: Map<string, string>,
+  subagentsOf: (orcaSessionId: string) => SubagentEntry[]
+): TreeNode[] {
   const subagentNodes: TreeNode[] = []
   const seen = new Set<string>()
-  for (const owner of [coordinator, ...workers]) {
+  for (const owner of [root, ...owners]) {
     if (!owner.orcaSessionId) continue
     const entries = subagentsOf(owner.orcaSessionId)
       .map((e, i) => ({ e, i }))
@@ -106,20 +133,20 @@ export function buildTree(
     for (const { e } of entries) {
       seen.add(e.meta.agentId)
       const id = `s:${e.meta.agentId}`
-      const node: TreeNode = {
+      subagentNodes.push({
         id, kind: 'subagent', parentId: null, depth: 0, dispatches: [], orcaSessionId: null, earlierSessionIds: [],
         subagent: { meta: e.meta, claudeSessionId: e.claudeSessionId }, superseded: false
-      }
-      nodes.set(id, node)
-      subagentNodes.push(node)
+      })
       const p = spawner.get(e.meta.toolUseId)
       parent.set(id, p && p !== id ? p : owner.id)
     }
   }
 
-  // Sibling order is insertion order: workers by start time, then subagents by spawn depth and file order.
-  const ordered = [...workers, ...subagentNodes]
-  breakCycles(ordered, parent, coordinator.id)
+  // Sibling order is insertion order: owners as given, then subagents by spawn depth and file order.
+  const ordered = [...owners, ...subagentNodes]
+  const known = new Set([root.id, ...ordered.map((n) => n.id)])
+  for (const node of ordered) if (!known.has(parent.get(node.id)!)) parent.set(node.id, root.id)
+  breakCycles(ordered, parent, root.id)
   const children = new Map<string, TreeNode[]>()
   for (const node of ordered) {
     const p = parent.get(node.id)!
@@ -133,7 +160,7 @@ export function buildTree(
     out.push(node)
     for (const c of children.get(node.id) ?? []) walk(c, depth + 1)
   }
-  walk(coordinator, 0)
+  walk(root, 0)
   return out
 }
 

@@ -52,11 +52,24 @@ test('workspaceId repo::/abs/path yields path /abs/path', () => {
   const reader = open(path)
   const sessions = reader.read(['orca-1', 'orca-2', 'orca-3', 'orca-none'])
   reader.close()
-  assert.deepEqual(sessions.get('orca-1'), { orcaSessionId: 'orca-1', claudeSessionIds: [], workspaceId: 'repo::/abs/path::x', path: '/abs/path::x', open: false })
+  assert.deepEqual(sessions.get('orca-1'), { orcaSessionId: 'orca-1', claudeSessionIds: [], workspaceId: 'repo::/abs/path::x', path: '/abs/path::x', open: false, title: null, createdAt: null })
   assert.equal(sessions.get('orca-2')?.workspaceId, 'folder:af43')
   assert.equal(sessions.get('orca-2')?.path, null)
   assert.equal(sessions.get('orca-3')?.workspaceId, null)
   assert.equal(sessions.has('orca-none'), false)
+})
+
+test('title and createdAt come from conversationName and createdAt', () => {
+  const { path, db } = fixture()
+  record(db, 'orca-1', { conversationName: 'Plan the export', createdAt: 1795792280243, providerHandleChain: [] })
+  record(db, 'orca-2', { conversationName: '', createdAt: 'yesterday', providerHandleChain: [] })
+  const reader = open(path)
+  const sessions = reader.read(['orca-1', 'orca-2'])
+  reader.close()
+  assert.equal(sessions.get('orca-1')?.title, 'Plan the export')
+  assert.equal(sessions.get('orca-1')?.createdAt, 1795792280243)
+  assert.equal(sessions.get('orca-2')?.title, null)
+  assert.equal(sessions.get('orca-2')?.createdAt, null)
 })
 
 test('malformed record_json reads as an empty session, no throw', () => {
@@ -65,7 +78,7 @@ test('malformed record_json reads as an empty session, no throw', () => {
   const reader = open(path)
   const info = reader.read(['orca-1']).get('orca-1')
   reader.close()
-  assert.deepEqual(info, { orcaSessionId: 'orca-1', claudeSessionIds: [], workspaceId: null, path: null, open: false })
+  assert.deepEqual(info, { orcaSessionId: 'orca-1', claudeSessionIds: [], workspaceId: null, path: null, open: false, title: null, createdAt: null })
 })
 
 test('open follows agent_session_tabs', () => {
@@ -78,9 +91,11 @@ test('open follows agent_session_tabs', () => {
   const first = reader.read(['orca-open', 'orca-closed'])
   assert.equal(first.get('orca-open')?.open, true)
   assert.equal(first.get('orca-closed')?.open, false)
+  assert.deepEqual(reader.openIds(), ['orca-open'])
   db.prepare('DELETE FROM agent_session_tabs').run()
   assert.equal(reader.changed(), true)
   assert.equal(reader.read(['orca-open']).get('orca-open')?.open, false)
+  assert.deepEqual(reader.openIds(), [])
   reader.close()
 })
 

@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
-  ActionRequest, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World
+  ActionRequest, RunRow, SessionInfo, Snapshot, SnapshotError, SubagentMeta, TranscriptSummary, World, WorktreeRow
 } from './domain/types.ts'
 import { buildSnapshot, isLive, statusBarItem } from './domain/runs.ts'
 import { applyEntry, emptySummary, parseLine } from './domain/transcript.ts'
@@ -11,6 +11,7 @@ import type { ActionTarget } from './actions.ts'
 import { findCli, runCli } from './cli.ts'
 import { openOrchestration } from './sources/orchestration.ts'
 import type { OrchestrationReader } from './sources/orchestration.ts'
+import { readWorktrees } from './sources/lineage.ts'
 import { findTranscript, openSessions } from './sources/sessions.ts'
 import type { SessionsReader } from './sources/sessions.ts'
 import { JsonlTail, listSubagents, tailText, TranscriptWatcher } from './sources/transcripts.ts'
@@ -22,6 +23,10 @@ const TICK_MS = 2000
 const POST_GAP_MS = 1000
 const POST_LIMIT = 256 * 1024
 const REOPEN_MS = 30_000
+// Lineage changes only when a worktree is created or moved, so it is listed slowly, and sooner when
+// an open chat sits in a worktree the last listing does not have.
+const LINEAGE_MS = 30_000
+const LINEAGE_SOON_MS = 5_000
 
 type Rows = Pick<World, 'runs' | 'tasks' | 'dispatches' | 'gates' | 'questions' | 'approvals'>
 type Transcript = { key: string; path: string; tail: JsonlTail; summary: TranscriptSummary; scanned: boolean }
@@ -44,6 +49,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let sessionsError: SnapshotError | null = null
   let rows: Rows = EMPTY_ROWS
   let sessions = new Map<string, SessionInfo>()
+  let worktrees: WorktreeRow[] = []
+  let worktreesAt = -Infinity
+  let worktreesReading = false
   let pickedRunId: string | null = null
   let lastFocused: string | null = null
   let quietMin = 3
@@ -117,7 +125,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const transcripts = new Map<string, TranscriptSummary>()
     for (const [key, t] of files) transcripts.set(key, t.summary)
     return {
-      ...rows, sessions, transcripts, subagents,
+      ...rows, sessions, transcripts, subagents, worktrees,
       orcaStates: source.states, focusedWorkspaceId: source.focusedWorkspaceId(), pickedRunId
     }
   }
@@ -162,6 +170,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           const ids = new Set<string>()
           for (const r of rows.runs) if (r.coordinatorOrcaSessionId) ids.add(r.coordinatorOrcaSessionId)
           for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) ids.add(d.assigneeOrcaSessionId)
+          for (const id of sessionsDb.openIds()) ids.add(id)
           sessions = sessionsDb.read([...ids])
         }
       } catch (err) {
@@ -173,6 +182,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       }
     }
 
+    refreshWorktrees(now)
     const active = activeSessions(world(), now)
     const live = new Set<string>()
     for (const s of sessions.values()) {
@@ -202,6 +212,27 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     for (const key of watched) if (!live.has(key)) read(files.get(key)!)
     watched = live
     watcher.set([...live].map((k) => files.get(k)!.path))
+  }
+
+  // Without a CLI there is no lineage and so no ad-hoc runs; a failed listing keeps the last one.
+  function refreshWorktrees(now: number): void {
+    const cli = findCli(cliPath)
+    if (!cli || worktreesReading) return
+    const known = new Set(worktrees.map((w) => w.id))
+    const unknown = [...sessions.values()].some((s) => s.open && s.workspaceId?.includes('::') && !known.has(s.workspaceId))
+    if (now - worktreesAt < (unknown ? LINEAGE_SOON_MS : LINEAGE_MS)) return
+    worktreesAt = now
+    worktreesReading = true
+    readWorktrees(cli).then(
+      ({ rows: listed, truncated }) => {
+        if (truncated) orca.log(`worktree list is truncated at ${listed.length} rows`)
+        if (JSON.stringify(listed) !== JSON.stringify(worktrees)) {
+          worktrees = listed
+          schedule()
+        }
+      },
+      (err: unknown) => orca.log(`worktree list: ${messageOf(err)}`)
+    ).finally(() => { worktreesReading = false })
   }
 
   // A picked run holds until the user focuses another workspace. `focusedWorkspaceId` is compared
@@ -269,7 +300,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   function find(runId: string, agentId: string): ActionTarget | null {
     const run = snapshot(runId).run
-    const row = rows.runs.find((r) => r.id === runId)
+    // An ad-hoc run has no row; its actions need none.
+    const row: RunRow | undefined = run?.adhoc
+      ? { id: run.id, objective: run.objective, coordinatorOrcaSessionId: null, coordinatorHandle: null, createdAt: run.createdAt, updatedAt: run.createdAt }
+      : rows.runs.find((r) => r.id === runId)
     const agent = run?.id === runId ? run.agents.find((a) => a.id === agentId) : undefined
     if (!run || !row || !agent) return null
     let transcriptPath: string | null = null

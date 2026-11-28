@@ -1,4 +1,4 @@
-export type AgentKind = 'coordinator' | 'worker' | 'subagent'
+export type AgentKind = 'coordinator' | 'worker' | 'session' | 'subagent' // session: a chat in an ad-hoc run
 export type StatusKey = 'needs' | 'working' | 'quiet' | 'blocked' | 'done' | 'failed'
 export type DispatchStatus = 'pending' | 'dispatched' | 'completed' | 'failed' | 'circuit_broken'
 export type TaskStatus = 'pending' | 'ready' | 'dispatched' | 'completed' | 'failed' | 'blocked'
@@ -23,7 +23,13 @@ export type DispatchRow = {
 export type GateRow = { id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout' }
 export type QuestionRow = { messageId: string; runId: string; dispatchId: string; status: 'pending' | 'answered' | 'closed' }
 export type ApprovalRow = { approvalId: string; dispatchId: string; title: string; detail: string | null }
-export type SessionInfo = { orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean } // workspaceId: see the note above RunRow
+export type SessionInfo = {
+  orcaSessionId: string; claudeSessionIds: string[]; workspaceId: string | null; path: string | null; open: boolean // workspaceId: see the note above RunRow
+  title: string | null; createdAt: number | null // the chat's conversation name and when Orca created it
+}
+// A Git worktree from `orca worktree list`, with its lineage parent. `createdBy` is the Orca session
+// id that `lineage.createdByTerminalHandle` names as `orca_session_id:<id>`, else null.
+export type WorktreeRow = { id: string; name: string; parentId: string | null; orchestrationRunId: string | null; createdBy: string | null }
 export type SubagentMeta = { agentId: string; agentType: string; description: string; toolUseId: string; spawnDepth: number; finished: boolean }
 
 export type ModelUsage = { input: number; output: number; cacheRead: number; cacheCreation: number }
@@ -49,6 +55,7 @@ export type World = {
   transcripts: Map<string, TranscriptSummary>        // by Claude session id, or `sub:<agentId>`
   subagents: Map<string, SubagentMeta[]>             // by parent Claude session id
   orcaStates: Map<string, OrcaState>                 // by Claude session id
+  worktrees: WorktreeRow[]                           // empty without a CLI
   focusedWorkspaceId: string | null                 // see the note above RunRow
   pickedRunId: string | null
 }
@@ -60,7 +67,7 @@ export type Ask =
   | { kind: 'gate'; gateId: string; text: string; options: string[]; resolvable: boolean } // resolvable: the run has a coordinator handle for gate-resolve --from; else Open chat
   | { kind: 'idle'; text: string }
 export type AgentView = {
-  id: string                       // `c:<runId>` | `d:<rootDispatchId>` | `s:<agentId>`
+  id: string                       // `c:<runId>` | `d:<rootDispatchId>` | `o:<orcaSessionId>` (ad-hoc) | `s:<agentId>`
   kind: AgentKind; name: string; parentId: string | null; depth: number
   model: string | null; status: StatusKey; quietMin: number | null; step: string; ask: Ask | null
   startedAt: number | null; endedAt: number | null; queuedMs: number | null; waitingSince: number | null
@@ -71,11 +78,12 @@ export type AgentView = {
 }
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
+  adhoc: boolean                   // built from worktree lineage, not an orchestration run; id `adhoc:<worktreeId>`
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]
   agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
 }
-export type RunSummary = { id: string; objective: string; waitingCount: number; workingCount: number; tokens: number }
+export type RunSummary = { id: string; objective: string; adhoc: boolean; waitingCount: number; workingCount: number; tokens: number }
 export type SnapshotError =
   | { kind: 'schema'; db: string; missing: string[]; orcaVersion: string | null }
   | { kind: 'unreadable'; db: string; message: string }

@@ -9,7 +9,7 @@ export type StatusInput = {
   approval: ApprovalRow | null; gate: GateRow | null; openQuestion: boolean
   gateResolvable: boolean               // the run has a coordinator handle to resolve its gates with
   ask: string | null                    // open AskUserQuestion text from the transcript
-  liveChildWorkers: string[]            // worker: its live child workers; coordinator: every live worker in the run
+  liveChildWorkers: string[]            // worker: its live child workers; session: its live child sessions; coordinator: every live worker in the run
   runDone: boolean                      // coordinator: every task terminal and no active dispatch
   runHasOpenTasks: boolean
   startedAt: number | null; lastOutputAt: number | null
@@ -37,8 +37,11 @@ export function deriveStatus(i: StatusInput): StatusResult {
   if (i.openQuestion) return blocked("Waiting for its coordinator's answer")
   if (idle && i.kind !== 'subagent' && i.liveChildWorkers.length > 0) {
     const n = i.liveChildWorkers.length
-    return blocked(n === 1 ? `Waiting for its worker ${i.liveChildWorkers[0]}` : `Waiting for ${n} workers`)
+    const noun = i.kind === 'session' ? 'session' : 'worker'
+    return blocked(n === 1 ? `Waiting for its ${noun} ${i.liveChildWorkers[0]}` : `Waiting for ${n} ${noun}s`)
   }
+  // An ad-hoc session has no dispatch to complete; an idle chat with nothing live below it is done.
+  if (idle && i.kind === 'session' && i.liveSubagents.length === 0) return plain('done')
 
   const writer = newestWriter(i.liveSubagents)
   const own = i.lastOutputAt
