@@ -34,10 +34,11 @@ const ACTIONS = {
 }
 
 // The mockup's `actionsFor`, narrowed to what each route supports: dispatch actions are for
-// workers only, and Stop only while the worker is live.
-function actionsFor(a) {
-  // An ad-hoc run's session is linked only through worktree lineage: open its chat, read its output.
-  if (a.kind === 'session') return a.status === 'needs' ? ['output'] : ['chat', 'output']
+// workers only, and Stop only while the worker is live. A run that allows only some actions (the
+// snapshot's `allowedActions`, an ad-hoc run) offers each of those. A needs-you card has its own
+// Open chat button.
+function actionsFor(a, allowed) {
+  if (allowed) return Object.keys(ACTIONS).filter((k) => allowed.includes(ACTIONS[k].action) && !(k === 'chat' && a.status === 'needs'))
   const worker = a.kind === 'worker'
   const sub = a.kind === 'subagent'
   const list = []
@@ -323,7 +324,7 @@ export function Flow({ snap, now, act, loadSteps }) {
           const row = layout.rows[i]
           const focused = focusId === a.id
           const needs = a.status === 'needs'
-          const keys = actionsFor(a)
+          const keys = actionsFor(a, run.allowedActions)
           const output = outputs[a.id]
           const confirm = confirmId === a.id
           const boxLeft = row.x - 10
@@ -467,7 +468,7 @@ function Acts({ a, snap, busy, open, confirm, onPress, onStop, onCancel }) {
     </div>`
   }
   return html`<div class="acts" role="group" aria-label=${'Actions for ' + a.name}>
-    ${actionsFor(a).map((k) => {
+    ${actionsFor(a, snap.run.allowedActions).map((k) => {
       const def = ACTIONS[k]
       const copy = def.send && !snap.sendSupported
       // Read output needs the CLI for a worker only; a subagent's or coordinator's comes from its transcript.

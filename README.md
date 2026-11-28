@@ -51,7 +51,7 @@ Loading code from a folder asks for `--approve <fingerprint>`. The plugin key is
 ## What it reads
 
 - `~/.config/orca/orchestration.db`: `runs`, `tasks`, `dispatch_contexts`, `decision_gates`, `question_threads`, `messages`. Opened read-only; re-queried only when `PRAGMA data_version` changes. Runs not updated in the last 48 hours and with no open task or active dispatch are not read.
-- `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Read for run sessions and every open chat; transcripts are read only for chats in a run or an ad-hoc run. Opened read-only.
+- `~/.config/orca/agent-session-domain.db`: maps an Orca session to its Claude session ids and its worktree, and tells which chats have an open tab. Read for run sessions and every open chat; transcripts are read only for chats in a run or a live ad-hoc run; before that, an ad-hoc chat's recent write is told by its transcript file's modification time. Opened read-only.
 - Claude Code transcripts under `~/.claude/projects/<encoded worktree path>/`, including `subagents/agent-*.jsonl` and their `.meta.json`. Read incrementally from the last byte offset; only live agents are watched.
 - Orca host: `agent.status.changed` and `workspace.changed` events, seeded at start by `workspace.list` and `agents.list` per workspace.
 - Worktree lineage for ad-hoc runs: `orca worktree list --json` (parent worktree, and the orchestration run and creating chat a lineage names). The host API does not carry it. Listed at start, every 30 s, and within 5 s when an open chat sits in a worktree the last listing lacks. Without a CLI there are no ad-hoc runs.

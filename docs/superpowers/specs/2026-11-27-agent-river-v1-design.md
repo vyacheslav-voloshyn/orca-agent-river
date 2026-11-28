@@ -488,7 +488,10 @@ Subagents nest under their session as in runs.
 
 **Liveness.** A pseudo-run is live while its root and at least one branch are members (chat open),
 and some member is `working`, `blocked` or `waiting` in Orca or wrote its transcript in the last
-60 min. So idle chats left open do not keep it in the dropdown.
+60 min. So idle chats left open do not keep it in the dropdown. Transcripts are read only for
+the members of a live pseudo-run, so before they are read a recent write is told by the transcript
+file's modification time (`transcriptSessions` in `src/domain/runs.ts`, which also names every
+run's chats).
 
 **Status.** The run rules, with the session in the worker's place: Needs you for Orca `blocked` or
 `waiting`; Blocked ("Waiting for N sessions") when idle while a descendant is live; Done when idle
@@ -504,7 +507,9 @@ run row whose coordinator is the root session, so focusing the top worktree show
 and the status bar count pseudo-runs like runs.
 
 **Actions.** Open chat (`workspace.open` with the session's workspace) and Read output (transcript
-tail). The panel offers only these two, and the worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
+tail). The snapshot's run view carries them as `allowedActions` (`ADHOC_ACTIONS` in
+`src/domain/adhoc.ts`, null for an orchestration run); the panel offers only these two, and the
+worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
 or Deny.
 
 Only live runs count (decided by the coordinator on 2026-11-28): a run that is not live is not

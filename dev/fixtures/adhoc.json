@@ -9,6 +9,7 @@
     "createdAt": 1795792800000,
     "waitingCount": 0,
     "adhoc": true,
+    "allowedActions": ["openChat", "readOutput"],
     "tokens": 339000,
     "costUsd": null,
     "rateKPerMin": 1.4,

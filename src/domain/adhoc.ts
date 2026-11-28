@@ -1,4 +1,4 @@
-import type { SessionInfo, World, WorktreeRow } from './types.ts'
+import type { ActionName, SessionInfo, World, WorktreeRow } from './types.ts'
 
 // Chats started without orchestration are linked only through worktree lineage. A member is an
 // open Claude chat that no live run uses as coordinator or assignee, in a worktree that is not cut. A
@@ -13,6 +13,9 @@ export type AdhocRun = {
   workspaceId: string   // the top worktree
   members: AdhocMember[] // depth-first pre-order, the root first
 }
+
+// An ad-hoc run is linked only through worktree lineage, so the plugin only opens and reads its chats.
+export const ADHOC_ACTIONS: readonly ActionName[] = ['openChat', 'readOutput']
 
 const MAX_WALK = 64
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSnapshot, isLive } from './runs.ts'
+import { buildSnapshot, isLive, liveRuns, transcriptSessions } from './runs.ts'
 import { emptySummary } from './transcript.ts'
 import type {
   AgentView, DispatchRow, OrcaState, RunRow, SessionInfo, SubagentMeta, TaskRow, TranscriptSummary, World
@@ -504,6 +504,34 @@ test('orchestration runs are not ad-hoc', () => {
   const s = buildSnapshot({ ...oneWorker({ lastAt: NOW - MIN }) }, NOW, OPTS)
   assert.deepEqual(s.runs.map((r) => r.adhoc), [false])
   assert.equal(s.run!.adhoc, false)
+  assert.equal(s.run!.allowedActions, null)
+})
+
+test('an ad-hoc run allows only Open chat and Read output', () => {
+  assert.deepEqual(buildSnapshot(adhocWorld(), NOW, OPTS).run!.allowedActions, ['openChat', 'readOutput'])
+})
+
+test('liveRuns gives each live run the row it is built on; an ad-hoc run\'s stands its root chat as coordinator', () => {
+  const w = oneWorker({ lastAt: NOW - MIN })
+  const a = adhocWorld()
+  const runs = liveRuns({ ...a, runs: w.runs, tasks: w.tasks, dispatches: w.dispatches, sessions: new Map([...w.sessions, ...a.sessions]), transcripts: new Map([...w.transcripts, ...a.transcripts]) }, NOW)
+  assert.deepEqual(runs.map(({ row, adhoc }) => [row.id, row.coordinatorOrcaSessionId, adhoc?.id ?? null]), [
+    ['r1', 'sC', null],
+    ['adhoc:r::/w/top', 'sT', 'adhoc:r::/w/top']
+  ])
+})
+
+// An ad-hoc run's transcripts are read only once it is live; before that, only Orca state and the
+// file's last write tell.
+test('transcriptSessions: every run\'s chats, and the members of ad-hoc runs that are live', () => {
+  const idle = { ...adhocWorld({ childState: 'done' }), transcripts: new Map<string, TranscriptSummary>() }
+  const old = NOW - 2 * 60 * MIN
+  const ended = oneWorker({ coordinatorOpen: false, taskStatus: 'completed', dispatchStatus: 'completed', lastAt: old })
+  const w = { ...idle, runs: ended.runs, dispatches: ended.dispatches }
+  assert.deepEqual([...transcriptSessions(w, NOW, () => old)].sort(), ['s-A', 'sC'])
+  assert.deepEqual([...transcriptSessions(w, NOW, (id) => (id === 'sK' ? NOW - MIN : null))].sort(), ['s-A', 'sC', 'sK', 'sT'])
+  const busy = { ...w, orcaStates: new Map([['cK', state('working')]]) }
+  assert.deepEqual([...transcriptSessions(busy, NOW, () => null)].sort(), ['s-A', 'sC', 'sK', 'sT'])
 })
 
 test("focusing a coordinator's worktree shows its run, not an ad-hoc run there", () => {

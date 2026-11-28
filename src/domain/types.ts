@@ -83,6 +83,7 @@ export type AgentView = {
 export type RunView = {
   id: string; objective: string; createdAt: number; waitingCount: number
   adhoc: boolean                   // built from worktree lineage, not an orchestration run; id `adhoc:<worktreeId>`
+  allowedActions: ActionName[] | null // the only actions the worker takes on this run's agents; null: every action
   tokens: number; costUsd: number | null; rateKPerMin: number
   byModel: { model: string; tokens: number }[]
   agents: AgentView[]              // depth-first pre-order; siblings: workers by dispatch time, then subagents
