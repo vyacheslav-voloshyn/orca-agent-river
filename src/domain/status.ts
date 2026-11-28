@@ -21,11 +21,19 @@ export type StatusResult = { status: StatusKey; step: string; ask: Ask | null; q
 
 const MINUTE = 60_000
 
-// Rules from the design's status table, first match wins: Failed, Done, Needs you, Blocked, Quiet, Working.
+// Rules from the design's status table, first match wins: Failed, Done, Needs you, Blocked, Quiet,
+// Working. A pending gate on the task of a worker whose dispatch ended comes first: Orca refuses
+// `gate-create` while the task's worker is active, so such a gate always follows a stop, failure or
+// finish, and ranked below Failed and Done it would be shown nowhere.
 export function deriveStatus(i: StatusInput): StatusResult {
   const step = i.step ?? ''
   const plain = (status: StatusKey): StatusResult => ({ status, step, ask: null, quietMin: null })
 
+  const ended = i.dispatchStatus === 'failed' || i.dispatchStatus === 'circuit_broken' || i.dispatchStatus === 'completed'
+  if (ended && i.gate?.status === 'pending' && !i.superseded) {
+    const ask = gateAsk(i.gate, i.gateResolvable)
+    return { status: 'needs', step: ask.text, ask, quietMin: null }
+  }
   if (i.dispatchStatus === 'failed' || i.dispatchStatus === 'circuit_broken' || i.subagentErrored) return plain('failed')
   if (i.dispatchStatus === 'completed' || i.subagentFinished === true || i.superseded) return plain('done')
   if (i.kind === 'coordinator' && i.runDone) return plain('done')
