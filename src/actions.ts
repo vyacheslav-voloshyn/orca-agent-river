@@ -5,11 +5,16 @@ import { runCli } from './cli.ts'
 
 // Spike (e): `orchestration send` from the worker needs `--from`, and any label is accepted for a
 // plain message; both `run:<id>` and `orca_session_id:<coordinator>` wake a chat coordinator.
-export const SEND_MODE: { supported: boolean; from: string | null; replyTo: 'run' | 'orca_session_id' } = {
+// The sender is the run's own mailbox, `run:<id>`. Orca prints `[Reply: orchestration reply --id …]`
+// under every current mail except its own `orca:items` (message-formatting.ts), and a reply to a bare
+// label such as `plugin:agent-river` fails with terminal_not_found (recipient-routing.ts,
+// resolveBareOrchestrationRecipient). A reply to a `run:` sender goes to that run's mailbox without a
+// liveness check (resolveReplyRecipient), so the coordinator's answer lands in its own chat.
+export const SEND_MODE: { supported: boolean; replyTo: 'run' | 'orca_session_id' } = {
   supported: true,
-  from: 'plugin:agent-river',
   replyTo: 'orca_session_id',
 }
+const SENDER_LABEL = 'Agent River' // the mail header names the run, so the subject names the panel
 
 // Deny's approval id and the deny call are unverified against a live permission prompt; while off,
 // deny answers not_supported and the panel offers Open chat.
@@ -72,12 +77,8 @@ function flag(name: string, value: string): string {
   return `--${name}=${value}`
 }
 
-function fromArgs(): string[] {
-  return SEND_MODE.from ? [flag('from', SEND_MODE.from)] : []
-}
-
 function subjectOf(text: string): string {
-  const line = text.trim().split('\n', 1)[0]
+  const line = `${SENDER_LABEL}: ${text.trim().split('\n', 1)[0]}`
   return line.length > 72 ? `${line.slice(0, 71)}…` : line
 }
 
@@ -137,8 +138,8 @@ async function readWorker(cli: string, dispatchId: string, fallback: () => strin
 }
 
 export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise<ActionResult> {
-  const send = async (cli: string, to: string, text: string, message: string) => {
-    await runCli(cli, ['orchestration', 'send', flag('to', to), flag('subject', subjectOf(text)), flag('body', text), ...fromArgs()])
+  const send = async (cli: string, runId: string, to: string, text: string, message: string) => {
+    await runCli(cli, ['orchestration', 'send', flag('to', to), flag('subject', subjectOf(text)), flag('body', text), flag('from', `run:${runId}`)])
     return done(message)
   }
 
@@ -180,11 +181,11 @@ export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise
         case 'retry': {
           if (!agent.dispatchId) return fail('This agent has no dispatch to retry.')
           const text = `Retry task ${agent.name} (dispatch ${agent.dispatchId})`
-          return await send(cli!, `run:${run.id}`, text, 'Asked the coordinator to retry')
+          return await send(cli!, run.id, `run:${run.id}`, text, 'Asked the coordinator to retry')
         }
         case 'merge': {
           const text = `Merge ${agent.name} into the run branch`
-          return await send(cli!, `run:${run.id}`, text, 'Asked the coordinator to merge')
+          return await send(cli!, run.id, `run:${run.id}`, text, 'Asked the coordinator to merge')
         }
         case 'reply': {
           const text = req.text?.trim()
@@ -192,7 +193,7 @@ export function createActions(deps: ActionDeps): (req: ActionRequest) => Promise
           const to = SEND_MODE.replyTo === 'orca_session_id' && row.coordinatorOrcaSessionId
             ? `orca_session_id:${row.coordinatorOrcaSessionId}`
             : `run:${run.id}`
-          return await send(cli!, to, text, 'Sent to the coordinator')
+          return await send(cli!, run.id, to, text, 'Sent to the coordinator')
         }
         case 'deny': {
           const reason = req.text?.trim()

@@ -57,14 +57,14 @@ All CLI calls pass flags as `--name=value` and add `--json`.
 | Open worktree | coordinator and workers | host `workspace.open` |
 | Read output | live or failed agents, every subagent | workers: `orchestration worker-read --dispatch=<id>`, paged; subagents and coordinators: the transcript tail. Shown as text, at most 64 KiB, within about 18 s; past that the transcript tail is used |
 | Stop | live workers, after a confirm in the panel | `orchestration worker-stop --dispatch=<id>` |
-| Retry | failed workers | `orchestration send --to=run:<id> --from=plugin:agent-river` with `Retry task <title> (dispatch <id>)`; the coordinator re-dispatches |
+| Retry | failed workers | `orchestration send --to=run:<id> --from=run:<id>` with `Retry task <title> (dispatch <id>)`; the coordinator re-dispatches |
 | Merge | done workers | the same send with `Merge <worker> into the run branch`; the plugin runs no git writes |
 | Review diff | done workers | `file open-changed --worktree=id:<repoId>::<path> --mode=diff --focus`. A folder workspace (`folder:<uuid>`) is not a Git worktree and has no diff |
-| Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=plugin:agent-river`, else `--to=run:<id>` |
+| Reply | an idle coordinator that needs you | `orchestration send --to=orca_session_id:<coordinator> --from=run:<id>`, else `--to=run:<id>` |
 | Resolve | a pending decision gate | `orchestration gate-resolve --id=<gate> --resolution=<option> --from=<sender>`, with the sender the run's terminal coordinator handle; Orca refuses a sender not bound to the gate's run and a chat coordinator named by its session id. A gate that changed since the panel drew it is refused. A chat-coordinated run, or one with no coordinator known, gets Open chat on the card |
 | Permission prompt, question | an agent that needs you | Open chat; the answer is given in the chat. Deny is off in v1 until a live permission prompt confirms its approval id |
 
-Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
+Retry, Merge and Reply send as the run's own mailbox (`--from=run:<id>`) with a subject starting `Agent River:`. Orca offers a `reply` under every such mail, and a reply to a `run:` sender lands in that run's mailbox, so a coordinator that answers the panel's mail writes into its own chat, where the user reads it. Every action reports success or the CLI's error text in a toast. Without a CLI, the actions that need it are disabled and name the `cliPath` setting.
 
 When a database cannot be read or lacks a column, the panel shows a banner instead of the tree (`Orca <version> changed <table>; tree unavailable.` with the missing columns, or `Cannot read <db>: <message>`), and the worker tries to open the database again every 30 s. The plugin worker cannot see Orca's version, so the banner usually reads `This Orca version changed <table>`. An agent whose transcript is not found shows `no transcript`; its place in the tree and its status still work.
 

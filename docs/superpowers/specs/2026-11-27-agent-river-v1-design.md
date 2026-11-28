@@ -215,8 +215,14 @@ is live. Updated with `statusBar.update`; tone `warning` while something needs t
 
 The sender of `orchestration send` from the plugin worker: the CLI takes `--from`, falls back to
 `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal. Spike e settled
-it: any `--from` label is accepted for a plain message, so Retry, Merge and Reply send with
-`--from plugin:agent-river`. Were sending unsupported, they would fall back to "Open chat" with the
+it: any `--from` label is accepted for a plain message. Retry, Merge and Reply send with
+`--from run:<id>`, the run's own mailbox, and a subject starting `Agent River:`. Orca prints a
+`[Reply: orca orchestration reply --id <msg>]` hint under every current mail except its own
+`orca:items` sender, which callers may not use (`message-formatting.ts`,
+`message-orca-provenance.ts`). A reply to a bare label such as `plugin:agent-river` fails with
+`terminal_not_found` (`resolveBareOrchestrationRecipient`, `recipient-routing.ts`); a reply to a
+`run:` sender goes to that run's mailbox with no liveness check (`resolveReplyRecipient`), so the
+coordinator's answer lands in its own chat, where the user reads it. Were sending unsupported, they would fall back to "Open chat" with the
 text copied to the clipboard.
 
 ## Visual design
@@ -300,8 +306,10 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   Orca's routing trigger. A chat coordinator is woken by both forms: sent from a shell with no
   `ORCA_*` variables, `--to run:<id> --from plugin:agent-river` and `--to orca_session_id:<coordinator>
   --from plugin:agent-river` each arrived at once in the coordinator chat as mail from
-  `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, from: 'plugin:agent-river',
-  replyTo: 'orca_session_id' }`; Retry and Merge send `--to run:<id>` with the same `--from`.
+  `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, replyTo: 'orca_session_id' }`;
+  Retry and Merge send `--to run:<id>`. Later, a coordinator answering that mail with the
+  `reply --id` its banner offers got `terminal_not_found` (no mailbox behind `plugin:agent-river`),
+  so every send now uses `--from run:<id>` (see Quick actions).
 - **f. `file open-changed` for another worktree: pass.** With the `~/chats` folder focused,
   `file open-changed --worktree id:<repoId>::<path> --mode diff --focus --json` answered
   `{ worktree, mode, opened: [{ path, mode: "diff", staged, opened: true, kind }], skipped,
