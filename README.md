@@ -4,7 +4,7 @@
 
 An Orca plugin for the right sidebar that shows every live Claude Code orchestration run as a live tree of coordinator, workers and subagents, plus ad-hoc runs of chats linked by worktree lineage: status, current step, tokens and quick actions per agent.
 
-Status: v1.1 (manifest version 1.1.0). Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
+Status: v1.1 (manifest version 1.1.1). Orca 1.4.277 or later, Linux. Claude Code only, this machine only. The design is `docs/superpowers/specs/2026-11-27-agent-river-v1-design.md`; its "Spike findings" section records where v1 differs from the first plan.
 
 ## What it shows
 

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-river",
   "name": "Agent River",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Every live Orca orchestration run as a tree of coordinator, workers and subagents, with status, current step and tokens.",
   "license": "MIT",
   "repository": "https://github.com/vyacheslav-voloshyn/orca-agent-river",
