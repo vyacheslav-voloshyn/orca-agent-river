@@ -414,7 +414,7 @@ function retried(retryStatus: DispatchRow['status']): World {
     ],
     sessions: new Map([session('sC', ['cC']), session('s-A1', ['cA1']), session('s-A2', ['cA2'])]),
     // The failed attempt's chat wrote last, so it must not supply the step or model.
-    transcripts: new Map([['cC', tx('Opus', NOW - MIN)], ['cA1', tx('Haiku', NOW, {}, 1000)], ['cA2', tx('Sonnet', NOW - MIN, {}, 2000)]]),
+    transcripts: new Map([['cC', tx('Opus', NOW - MIN)], ['cA1', tx('Haiku', NOW, { usage: { Haiku: { input: 500, output: 500, cacheRead: 400, cacheCreation: 0 } } })], ['cA2', tx('Sonnet', NOW - MIN, {}, 2000)]]),
     orcaStates: new Map([['cA1', state('done', NOW)], ['cA2', state('working')]])
   })
 }
@@ -427,7 +427,7 @@ test('a retry folds the failed attempt into one row with the retry\'s status', (
     const w = workers[0]
     assert.deepEqual([w.id, w.dispatchId, w.status, w.orcaSessionId], ['d:A1', 'A2', shown, 's-A2'], status)
     assert.deepEqual([w.model, w.step], ['Sonnet', 'Step at ' + (NOW - MIN)], status)
-    assert.equal(w.tokens, 3000, status) // both attempts' tokens
+    assert.deepEqual([w.tokens, w.cacheRead], [3000, 400], status) // both attempts' usage
     assert.ok(!agents.some((a) => a.status === 'failed'), status)
   }
 })

@@ -172,7 +172,7 @@ function buildRun(world: World, run: RunRow, now: number, quietMin: number): Bui
       startedAt, endedAt,
       queuedMs: first && first.dispatchedAt !== null ? first.dispatchedAt - first.createdAt : null,
       waitingSince: s.status === 'needs' ? orca?.since ?? null : null,
-      tokens: totalShown(usage), cacheRead: t.cacheRead, cacheHitPct: t.cacheHitPct, costUsd: costUsd(usage),
+      tokens: totalShown(usage), ...cacheOf(usage), costUsd: costUsd(usage),
       rateKPerMin: t.rate,
       transcript: t.found,
       dispatchId: last?.id ?? null,
@@ -218,8 +218,7 @@ function sessionlessCoordinator(i: StatusInput, agentOutputs: (number | null)[])
 }
 
 type Transcripts = {
-  found: boolean; newest: TranscriptSummary | null; usage: Usage
-  cacheRead: number; cacheHitPct: number | null; rate: number
+  found: boolean; newest: TranscriptSummary | null; usage: Usage; rate: number
 }
 
 // Several Claude ids per Orca session after /clear: usage adds up, the rest comes from the newest.
@@ -236,13 +235,17 @@ function transcripts(world: World, keys: string[], now: number): Transcripts {
     usage = sumUsage(usage, s.usage)
     rate += rateKPerMin(s, now)
   }
+  return { found, newest, usage, rate }
+}
+
+function cacheOf(usage: Usage): { cacheRead: number; cacheHitPct: number | null } {
   let cacheRead = 0
   let prompt = 0
   for (const m of Object.values(usage)) {
     cacheRead += m.cacheRead
     prompt += m.input + m.cacheRead + m.cacheCreation
   }
-  return { found, newest, usage, cacheRead, cacheHitPct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : null, rate }
+  return { cacheRead, cacheHitPct: prompt > 0 ? Math.round((cacheRead / prompt) * 100) : null }
 }
 
 // A cleared transcript's Claude id can keep an old state; the newest one is the session's.

@@ -154,7 +154,9 @@ by follow-ups, never by unrelated dispatches, so a node's usage is its whole tra
 per-dispatch time windows are needed. If the builder meets a session shared by two non-follow-up
 dispatches, the later one becomes the node and the earlier one is shown done (designer's call).
 A retry runs in a new chat: the node takes the latest attempt's chat for its step, model, state and
-subagents, and adds the earlier attempts' transcript usage to its tokens. Orca lets a retry name only
+subagents, and adds the earlier attempts' transcript usage to its tokens, cache reads and cost; an
+earlier attempt's subagents are neither shown nor counted. Until a retry is launched its dispatch has
+no chat yet, so the row keeps the failed attempt's chat for its step and state. Orca lets a retry name only
 its task's latest settled attempt (`task-start-claim.ts`), so a retry chain is linear.
 
 A supported join also exists, for live sessions only: `agents.list` and `agent.status.changed` carry
