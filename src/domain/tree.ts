@@ -2,10 +2,13 @@ import type { AgentKind, DispatchRow, RunRow, SubagentMeta } from './types.ts'
 
 export type TreeNode = {
   id: string; kind: AgentKind; parentId: string | null; depth: number
-  dispatches: DispatchRow[]           // root first, follow-ups after, oldest to newest; [] for coordinator and subagents
+  dispatches: DispatchRow[]           // root first, follow-ups and retries after, oldest to newest; [] for coordinator and subagents
   // A superseded node gives its session to the later node and carries null, so the session's
   // transcripts and subagents are joined once.
   orcaSessionId: string | null
+  // Chats of earlier attempts that a retry replaced. They add to the node's usage only: the latest
+  // attempt's chat alone gives its step, model, state and subagents.
+  earlierSessionIds: string[]
   subagent: { meta: SubagentMeta; claudeSessionId: string } | null
   superseded: boolean
 }
@@ -27,8 +30,10 @@ export function buildTree(
   const rootOf = (id: string): string => {
     let cur = id
     for (let i = 0; i < MAX_WALK; i++) {
-      const prev = byId.get(cur)?.followUpOfDispatchId
-      if (!prev || !byId.has(prev)) return cur
+      const r = byId.get(cur)
+      // Orca lets a retry name only its task's latest settled attempt, so the chain stays linear.
+      const prev = [r?.followUpOfDispatchId, r?.retryOfDispatchId].find((p) => p && byId.has(p))
+      if (!prev) return cur
       cur = prev
     }
     return cur
@@ -39,7 +44,7 @@ export function buildTree(
 
   const coordinator: TreeNode = {
     id: `c:${run.id}`, kind: 'coordinator', parentId: null, depth: 0, dispatches: [],
-    orcaSessionId: run.coordinatorOrcaSessionId, subagent: null, superseded: false
+    orcaSessionId: run.coordinatorOrcaSessionId, earlierSessionIds: [], subagent: null, superseded: false
   }
   const nodes = new Map<string, TreeNode>([[coordinator.id, coordinator]])
   const workers: TreeNode[] = [] // in start order
@@ -48,12 +53,16 @@ export function buildTree(
     const id = `d:${rootOf(r.id)}`
     let node = nodes.get(id)
     if (!node) {
-      node = { id, kind: 'worker', parentId: null, depth: 0, dispatches: [], orcaSessionId: null, subagent: null, superseded: false }
+      node = { id, kind: 'worker', parentId: null, depth: 0, dispatches: [], orcaSessionId: null, earlierSessionIds: [], subagent: null, superseded: false }
       nodes.set(id, node)
       workers.push(node)
     }
     node.dispatches.push(r)
-    node.orcaSessionId = r.assigneeOrcaSessionId ?? node.orcaSessionId
+    const s = r.assigneeOrcaSessionId
+    if (s && node.orcaSessionId && s !== node.orcaSessionId && !node.earlierSessionIds.includes(node.orcaSessionId)) {
+      node.earlierSessionIds.push(node.orcaSessionId)
+    }
+    node.orcaSessionId = s ?? node.orcaSessionId
   }
 
   // Two unrelated dispatches on one session: the later one is the node, the earlier ones are shown done.
@@ -98,7 +107,7 @@ export function buildTree(
       seen.add(e.meta.agentId)
       const id = `s:${e.meta.agentId}`
       const node: TreeNode = {
-        id, kind: 'subagent', parentId: null, depth: 0, dispatches: [], orcaSessionId: null,
+        id, kind: 'subagent', parentId: null, depth: 0, dispatches: [], orcaSessionId: null, earlierSessionIds: [],
         subagent: { meta: e.meta, claudeSessionId: e.claudeSessionId }, superseded: false
       }
       nodes.set(id, node)

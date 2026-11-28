@@ -56,3 +56,9 @@ export function costUsd(u: Usage): number | null {
   }
   return usd
 }
+
+export function sumUsage(a: Usage, b: Usage): Usage {
+  let u = a
+  for (const [family, m] of Object.entries(b)) u = addUsage(u, family, m)
+  return u
+}

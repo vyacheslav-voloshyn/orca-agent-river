@@ -32,7 +32,7 @@ function dispatch(id: string, runId: string, minute: number, over: Partial<Dispa
   return {
     id, runId, taskId: 't-' + id,
     assigneeOrcaSessionId: 's-' + id, creatorOrcaSessionId: null,
-    creatorDispatchId: null, followUpOfDispatchId: null,
+    creatorDispatchId: null, followUpOfDispatchId: null, retryOfDispatchId: null,
     status: 'dispatched', createdAt: T0 + minute * MIN, dispatchedAt: T0 + minute * MIN + 30_000, completedAt: null,
     ...over
   }
@@ -401,4 +401,33 @@ test('snapshot of the mockup run has 9 agents in the mockup order', () => {
   assert.equal(run.objective, 'Order export to CSV')
   assert.equal(run.waitingCount, 1)
   assert.equal(run.tokens, 9000)
+})
+
+// Live shape (run_133d101a04f8): the failed attempt on one chat, its retry on a new chat.
+function retried(retryStatus: DispatchRow['status']): World {
+  return world({
+    runs: [runRow('r1', 'sC')],
+    tasks: [task('t1', 'r1', 'stop target')],
+    dispatches: [
+      dispatch('A1', 'r1', 1, { taskId: 't1', status: 'failed', completedAt: T0 + 5 * MIN }),
+      dispatch('A2', 'r1', 10, { taskId: 't1', status: retryStatus, retryOfDispatchId: 'A1' })
+    ],
+    sessions: new Map([session('sC', ['cC']), session('s-A1', ['cA1']), session('s-A2', ['cA2'])]),
+    // The failed attempt's chat wrote last, so it must not supply the step or model.
+    transcripts: new Map([['cC', tx('Opus', NOW - MIN)], ['cA1', tx('Haiku', NOW, { usage: { Haiku: { input: 500, output: 500, cacheRead: 400, cacheCreation: 0 } } })], ['cA2', tx('Sonnet', NOW - MIN, {}, 2000)]]),
+    orcaStates: new Map([['cA1', state('done', NOW)], ['cA2', state('working')]])
+  })
+}
+
+test('a retry folds the failed attempt into one row with the retry\'s status', () => {
+  for (const [status, shown] of [['completed', 'done'], ['dispatched', 'working']] as const) {
+    const agents = buildSnapshot(retried(status), NOW, OPTS).run!.agents
+    const workers = agents.filter((a) => a.kind === 'worker')
+    assert.equal(workers.length, 1, status)
+    const w = workers[0]
+    assert.deepEqual([w.id, w.dispatchId, w.status, w.orcaSessionId], ['d:A1', 'A2', shown, 's-A2'], status)
+    assert.deepEqual([w.model, w.step], ['Sonnet', 'Step at ' + (NOW - MIN)], status)
+    assert.deepEqual([w.tokens, w.cacheRead], [3000, 400], status) // both attempts' usage
+    assert.ok(!agents.some((a) => a.status === 'failed'), status)
+  }
 })

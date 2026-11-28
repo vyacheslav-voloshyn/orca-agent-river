@@ -107,7 +107,12 @@ Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
 
 **Which runs are live** (designer's call): a run is live while its coordinator session is known and
 open in Orca and it has a non-terminal task or an active dispatch, or had transcript activity in the
-last 60 min. A run whose coordinator id is null or stale is live from activity alone.
+last 60 min. A run whose coordinator id is null or stale is live from activity alone. A chat
+coordinates only its current run, as Orca's `run-current` decides (`runsBoundToCoordinator`,
+`run-lookup.ts`): the newest non-legacy run by rowid that names it at a current generation. Binding a
+chat to a new run (`run-create`, `run-use`) leaves the older run naming it at a current generation;
+the plugin treats that older run as having no coordinator session, so the chat's activity and tokens
+count only for its current run.
 The dropdown lists live runs, Needs-you runs first. When the active workspace has no live run, the
 panel shows the live run that most recently needed the user, else the most recently active one; with
 no live run at all it shows an empty state ("No live runs. Start a coordinator and its workers appear
@@ -127,8 +132,11 @@ the top-level state folds live subagents in (`agent-lead-status-fold.ts:24-41`).
 - **Current step**: from the transcript tail: the latest tool call rendered as a short sentence
   ("Reading src/export/csv.ts", "Running pnpm test --filter export"), else the first line of the latest
   assistant text. For Needs you: the prompt or question itself.
-- **Tree**: coordinator from `runs.coordinator_orca_session_id`; workers from `dispatch_contexts`
-  (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, rows whose creator
+- **Tree**: coordinator from `runs.coordinator_orca_session_id` when it is the chat's current run
+  (see "Which runs are live"); workers from `dispatch_contexts`
+  (parent = `creator_dispatch_id`, follow-ups folded into the dispatch they continue, a retry
+  (`retry_of_dispatch_id`, `worker-start --retry-of`) folded into the attempt it replaces so a task
+  shows one row with the latest attempt's status, rows whose creator
   is their own assignee ignored, as the schema comments say: such a row only maps its id to the node
   holding that session); a pending gate on a task no worker node holds is shown on the coordinator;
   subagents from
@@ -145,6 +153,11 @@ follow-ups folded into it. In the author's data (83 dispatches, 72 sessions) a s
 by follow-ups, never by unrelated dispatches, so a node's usage is its whole transcript and no
 per-dispatch time windows are needed. If the builder meets a session shared by two non-follow-up
 dispatches, the later one becomes the node and the earlier one is shown done (designer's call).
+A retry runs in a new chat: the node takes the latest attempt's chat for its step, model, state and
+subagents, and adds the earlier attempts' transcript usage to its tokens, cache reads and cost; an
+earlier attempt's subagents are neither shown nor counted. Until a retry is launched its dispatch has
+no chat yet, so the row keeps the failed attempt's chat for its step and state. Orca lets a retry name only
+its task's latest settled attempt (`task-start-claim.ts`), so a retry chain is linear.
 
 A supported join also exists, for live sessions only: `agents.list` and `agent.status.changed` carry
 Claude's `sessionId`, and the event's `paneKey` (`structured-agent-session-<orcaSessionId>:…`) carries
@@ -204,8 +217,16 @@ is live. Updated with `statusBar.update`; tone `warning` while something needs t
 
 The sender of `orchestration send` from the plugin worker: the CLI takes `--from`, falls back to
 `ORCA_TERMINAL_HANDLE`, and fails with `no_active_sender_terminal` outside a terminal. Spike e settled
-it: any `--from` label is accepted for a plain message, so Retry, Merge and Reply send with
-`--from plugin:agent-river`. Were sending unsupported, they would fall back to "Open chat" with the
+it: any `--from` label is accepted for a plain message. Retry, Merge and Reply send with
+`--from run:<id>`, the run's own mailbox, and a subject starting `Agent River:`. Orca prints a
+`[Reply: orca orchestration reply --id <msg>]` hint under every current mail except its own
+`orca:items` sender, which callers may not use (`message-formatting.ts`,
+`message-orca-provenance.ts`). A reply to a bare label such as `plugin:agent-river` fails with
+`terminal_not_found` (`resolveBareOrchestrationRecipient`, `recipient-routing.ts`); a reply to a
+`run:` sender goes to that run's mailbox with no liveness check (`resolveReplyRecipient`), which is
+the coordinator's own chat; the reply comes back there as new mail with its own reply hint. So the
+body ends `Sent by the user from the Agent River panel. Answer in this chat, not with orchestration
+reply.` Were sending unsupported, they would fall back to "Open chat" with the
 text copied to the clipboard.
 
 ## Visual design
@@ -289,8 +310,13 @@ closes or reopens a chat tab or changes a chat's permission mode. They wait for 
   Orca's routing trigger. A chat coordinator is woken by both forms: sent from a shell with no
   `ORCA_*` variables, `--to run:<id> --from plugin:agent-river` and `--to orca_session_id:<coordinator>
   --from plugin:agent-river` each arrived at once in the coordinator chat as mail from
-  `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, from: 'plugin:agent-river',
-  replyTo: 'orca_session_id' }`; Retry and Merge send `--to run:<id>` with the same `--from`.
+  `plugin:agent-river`. Decision: `SEND_MODE = { supported: true, replyTo: 'orca_session_id' }`;
+  Retry and Merge send `--to run:<id>`. Later, a coordinator answering that mail with the
+  `reply --id` its banner offers got `terminal_not_found` (no mailbox behind `plugin:agent-river`),
+  so every send now uses `--from run:<id>` (see Quick actions). Checked live on 2026-11-28 from a
+  shell with no `ORCA_*` variables: `send --to=run:<id> --from=run:<id>` was accepted and arrived in
+  the coordinator chat; its `reply --id` succeeded and came back into the same chat as new mail with
+  its own reply hint, hence the closing sentence asking for the answer in the chat.
 - **f. `file open-changed` for another worktree: pass.** With the `~/chats` folder focused,
   `file open-changed --worktree id:<repoId>::<path> --mode diff --focus --json` answered
   `{ worktree, mode, opened: [{ path, mode: "diff", staged, opened: true, kind }], skipped,

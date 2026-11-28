@@ -28,7 +28,7 @@ function insert(db: DatabaseSync, table: string, row: Record<string, unknown>): 
 function run(db: DatabaseSync, id: string, over: Record<string, unknown> = {}): void {
   insert(db, 'runs', {
     id, objective: `objective ${id}`, coordinator_handle: null,
-    coordinator_orca_session_id: `coord-${id}`, coordinator_orca_session_id_generation: 1, consumer_generation: 1,
+    coordinator_orca_session_id: `coord-${id}`, coordinator_orca_session_id_generation: 1, consumer_generation: 1, legacy: 0,
     created_at: '2026-11-27 10:00:00', updated_at: '2026-11-27 11:00:00', ...over
   })
 }
@@ -36,7 +36,7 @@ function run(db: DatabaseSync, id: string, over: Record<string, unknown> = {}): 
 function dispatch(db: DatabaseSync, id: string, runId: string, status: string, over: Record<string, unknown> = {}): void {
   insert(db, 'dispatch_contexts', {
     id, run_id: runId, task_id: `task-${id}`, assignee_orca_session_id: null, creator_orca_session_id: null,
-    creator_dispatch_id: null, follow_up_of_dispatch_id: null, status,
+    creator_dispatch_id: null, follow_up_of_dispatch_id: null, retry_of_dispatch_id: null, status,
     created_at: '2026-11-27 10:00:00', dispatched_at: null, completed_at: null, ...over
   })
 }
@@ -105,7 +105,7 @@ test('rows map to domain rows with UTC timestamps', () => {
   insert(db, 'tasks', { id: 'task_1', run_id: 'run_a', parent_id: null, task_title: null, display_name: 'Shown', status: 'dispatched', created_at: '2026-11-27 10:01:00', completed_at: null })
   dispatch(db, 'ctx_1', 'run_a', 'completed', {
     task_id: 'task_1', assignee_orca_session_id: 'w1', creator_orca_session_id: 'coord-run_a',
-    creator_dispatch_id: 'ctx_0', follow_up_of_dispatch_id: 'ctx_f',
+    creator_dispatch_id: 'ctx_0', follow_up_of_dispatch_id: 'ctx_f', retry_of_dispatch_id: 'ctx_r',
     created_at: '2026-11-27 10:02:00', dispatched_at: '2026-11-27 10:02:05', completed_at: '2026-11-27 10:30:00'
   })
   insert(db, 'decision_gates', { id: 'gate_1', run_id: 'run_a', task_id: 'task_1', question: 'Ship?', options: '["yes","no"]', status: 'pending' })
@@ -120,7 +120,7 @@ test('rows map to domain rows with UTC timestamps', () => {
   assert.deepEqual(world.tasks, [{ id: 'task_1', runId: 'run_a', parentId: null, title: 'Shown', status: 'dispatched', createdAt: Date.UTC(2026, 10, 27, 10, 1), completedAt: null }])
   assert.deepEqual(world.dispatches, [{
     id: 'ctx_1', runId: 'run_a', taskId: 'task_1', assigneeOrcaSessionId: 'w1', creatorOrcaSessionId: 'coord-run_a',
-    creatorDispatchId: 'ctx_0', followUpOfDispatchId: 'ctx_f', status: 'completed',
+    creatorDispatchId: 'ctx_0', followUpOfDispatchId: 'ctx_f', retryOfDispatchId: 'ctx_r', status: 'completed',
     createdAt: Date.UTC(2026, 10, 27, 10, 2), dispatchedAt: Date.UTC(2026, 10, 27, 10, 2, 5), completedAt: Date.UTC(2026, 10, 27, 10, 30)
   }])
   assert.deepEqual(world.gates, [{ id: 'gate_1', runId: 'run_a', taskId: 'task_1', question: 'Ship?', options: ['yes', 'no'], status: 'pending' }])
@@ -148,6 +148,29 @@ test('coordinator id is null when its generation differs from consumer_generatio
   const ids = Object.fromEntries(reader.read(NOW).runs.map((r) => [r.id, r.coordinatorOrcaSessionId]))
   reader.close()
   assert.deepEqual(ids, { run_ok: 'coord-run_ok', run_stale: null, run_null_generation: null, run_null_id: null })
+})
+
+// Live shape: run_32cdf1ddd958 and its successor run_ce879f4d1906 both named chat e449f9b5 at a current generation.
+test('a chat coordinates only its newest bound run, as Orca\'s run-current decides', () => {
+  const { path, db } = fixture()
+  const old = { created_at: '2026-11-20 10:00:00', updated_at: '2026-11-20 10:00:00' }
+  run(db, 'run_first', { coordinator_orca_session_id: 'chat1' })
+  run(db, 'run_second', { coordinator_orca_session_id: 'chat1' })
+  // A newer run takes the chat even when it is too old to be read itself.
+  run(db, 'run_taken_by_unread', { coordinator_orca_session_id: 'chat2' })
+  run(db, 'run_unread', { ...old, coordinator_orca_session_id: 'chat2' })
+  // A newer run at a stale generation, or a legacy run, binds nothing.
+  run(db, 'run_kept_over_stale', { coordinator_orca_session_id: 'chat3' })
+  run(db, 'run_stale', { coordinator_orca_session_id: 'chat3', coordinator_orca_session_id_generation: 1, consumer_generation: 2 })
+  run(db, 'run_kept_over_legacy', { coordinator_orca_session_id: 'chat4' })
+  run(db, 'run_legacy', { coordinator_orca_session_id: 'chat4', legacy: 1 })
+  const reader = open(path)
+  const ids = Object.fromEntries(reader.read(NOW).runs.map((r) => [r.id, r.coordinatorOrcaSessionId]))
+  reader.close()
+  assert.deepEqual(ids, {
+    run_first: null, run_second: 'chat1', run_taken_by_unread: null,
+    run_kept_over_stale: 'chat3', run_stale: null, run_kept_over_legacy: 'chat4', run_legacy: null
+  })
 })
 
 test('loads recent runs and old runs that still hold work, and never run_unbound', () => {

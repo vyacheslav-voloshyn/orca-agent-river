@@ -17,7 +17,7 @@ export type TaskRow = { id: string; runId: string; parentId: string | null; titl
 export type DispatchRow = {
   id: string; runId: string; taskId: string
   assigneeOrcaSessionId: string | null; creatorOrcaSessionId: string | null
-  creatorDispatchId: string | null; followUpOfDispatchId: string | null
+  creatorDispatchId: string | null; followUpOfDispatchId: string | null; retryOfDispatchId: string | null
   status: DispatchStatus; createdAt: number; dispatchedAt: number | null; completedAt: number | null
 }
 export type GateRow = { id: string; runId: string; taskId: string; question: string; options: string[]; status: 'pending' | 'resolved' | 'timeout' }
