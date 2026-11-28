@@ -1,10 +1,11 @@
 import type { SessionInfo, World, WorktreeRow } from './types.ts'
 
 // Chats started without orchestration are linked only through worktree lineage. A member is an
-// open chat that no run read from orchestration.db uses as coordinator or assignee, in a worktree
-// that is not cut. A worktree is cut when its lineage names an orchestration run or it holds a
-// run's assignee, so no session is shown in a run and an ad-hoc run at once; the coordinator's
-// worktree is kept, and only the coordinator session is excluded.
+// open chat that no live run uses as coordinator or assignee, in a worktree that is not cut. A
+// worktree is cut when its lineage names a live run or it holds a live run's assignee, so no
+// session is shown in a run and an ad-hoc run at once; the coordinator's worktree is kept, and
+// only the coordinator session is excluded. A run that is not live is not shown, so its sessions
+// and worktrees are free.
 export type AdhocMember = { orcaSessionId: string; parentOrcaSessionId: string | null; name: string }
 export type AdhocRun = {
   id: string            // `adhoc:<top worktree id>`
@@ -18,12 +19,15 @@ const MAX_WALK = 64
 const byCreated = (a: SessionInfo, b: SessionInfo) =>
   (a.createdAt ?? Infinity) - (b.createdAt ?? Infinity) || (a.orcaSessionId < b.orcaSessionId ? -1 : a.orcaSessionId > b.orcaSessionId ? 1 : 0)
 
-export function adhocRuns(world: Pick<World, 'runs' | 'dispatches' | 'sessions' | 'worktrees'>): AdhocRun[] {
+export function adhocRuns(
+  world: Pick<World, 'runs' | 'dispatches' | 'sessions' | 'worktrees'>,
+  liveRunIds: ReadonlySet<string>
+): AdhocRun[] {
   const inRuns = new Set<string>()
-  for (const r of world.runs) if (r.coordinatorOrcaSessionId) inRuns.add(r.coordinatorOrcaSessionId)
-  const cut = new Set(world.worktrees.filter((w) => w.orchestrationRunId !== null).map((w) => w.id))
+  for (const r of world.runs) if (liveRunIds.has(r.id) && r.coordinatorOrcaSessionId) inRuns.add(r.coordinatorOrcaSessionId)
+  const cut = new Set(world.worktrees.filter((w) => w.orchestrationRunId !== null && liveRunIds.has(w.orchestrationRunId)).map((w) => w.id))
   for (const d of world.dispatches) {
-    if (!d.assigneeOrcaSessionId) continue
+    if (!liveRunIds.has(d.runId) || !d.assigneeOrcaSessionId) continue
     inRuns.add(d.assigneeOrcaSessionId)
     // A self-dispatch row's assignee is its creator, a coordinator, whose worktree stays.
     if (d.creatorOrcaSessionId === d.assigneeOrcaSessionId) continue

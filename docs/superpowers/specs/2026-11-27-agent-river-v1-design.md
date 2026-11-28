@@ -460,13 +460,13 @@ Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents 
 and parents in another Orca store (`crossStoreParent`) are left out.
 
 **Members.** A member is a Claude chat session (`agent_session_records`) whose chat is open (a row
-in `agent_session_tabs`) and which no read run uses as its coordinator or as a dispatch assignee.
+in `agent_session_tabs`) and which no live run uses as its coordinator or as a dispatch assignee.
 Chats only in this version: a terminal agent has no session record, so the plugin has no Orca
 session id, no open-tab signal and no worktree for it from its databases; terminal agents are left
 out.
 
 **Dedup against orchestration runs.** A worktree is cut out of the lineage when its `lineage` names
-an `orchestrationRunId`, or when it holds the assignee session of a dispatch in a read run (a
+a live run's `orchestrationRunId`, or when it holds the assignee session of a dispatch in a live run (a
 self-dispatch row, creator equal to assignee, cuts nothing). When the focused worktree is both a
 run coordinator's and an ad-hoc run's top, the orchestration run is shown. A cut
 worktree's sessions are never members, and lineage edges through it are not followed: its
@@ -505,9 +505,14 @@ and the status bar count pseudo-runs like runs.
 tail). The panel offers only these two, and the worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
 or Deny.
 
+Only live runs count (decided by the coordinator on 2026-11-28): a run that is not live is not
+shown, so its coordinator and workers may be ad-hoc members or roots and its worktrees are not cut.
+Tested: a session that coordinated an ended run roots an ad-hoc run.
+
 **Live check, 2026-11-28.** `adhocRuns`, run outside the plugin over the live CLI listing (39
-worktrees) and both databases (13 runs read, 97 sessions), finds no ad-hoc run on the author's
-chain, as the rules say: the coordinator `e449f9b5` belongs to `run_ce879f4d1906`, the `ar11-*`
-worktrees are cut, and the other chat in agent-river-v1, `e161828c`, is the coordinator of the
-earlier run `run_47f05dedb05a`, so brainstorm-v1's chat `30dc69e9` has no member below it. A
-positive case was not available live; the unit tests cover it. Not checked in the loaded plugin.
+worktrees) and both databases (13 runs read, 97 sessions), first counted every read run and found
+no ad-hoc run on the author's chain: the other chat in agent-river-v1, `e161828c`, coordinated the
+ended run `run_47f05dedb05a`. Run again with only `run_ce879f4d1906` live, it finds one ad-hoc run:
+root `30dc69e9` (brainstorm-v1), branch `e161828c` (agent-river-v1); `e449f9b5` and the `ar11-*`
+worktrees stay in the live run. Whether it shows depends on the activity rule. Not checked in the
+loaded plugin.

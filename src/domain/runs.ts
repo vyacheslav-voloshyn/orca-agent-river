@@ -45,9 +45,10 @@ export function isAdhocLive(world: World, adhoc: AdhocRun, now: number): boolean
 }
 
 export function buildSnapshot(world: World, now: number, opts: SnapshotOptions): Snapshot {
+  const live = world.runs.filter((r) => isLive(world, r, now))
   const built = [
-    ...world.runs.filter((r) => isLive(world, r, now)).map((r) => buildRun(world, r, now, opts.quietMin, null)),
-    ...adhocRuns(world).filter((a) => isAdhocLive(world, a, now)).map((a) => buildRun(world, adhocRow(world, a, now), now, opts.quietMin, a))
+    ...live.map((r) => buildRun(world, r, now, opts.quietMin, null)),
+    ...adhocRuns(world, new Set(live.map((r) => r.id))).filter((a) => isAdhocLive(world, a, now)).map((a) => buildRun(world, adhocRow(world, a, now), now, opts.quietMin, a))
   ]
   built.sort((a, b) => b.lastActivity - a.lastActivity)
   const focused = world.focusedWorkspaceId

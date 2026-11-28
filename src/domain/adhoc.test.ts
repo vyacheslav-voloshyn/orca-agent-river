@@ -30,7 +30,8 @@ function world(worktrees: WorktreeRow[], sessions: [string, SessionInfo][], over
   return { runs: [], dispatches: [], worktrees, sessions: new Map(sessions), ...over }
 }
 
-const shape = (w: W) => adhocRuns(w).map((r) => ({ id: r.id, title: r.title, members: r.members.map((m) => [m.orcaSessionId, m.parentOrcaSessionId]) }))
+const allLive = (w: W) => new Set(w.runs.map((r) => r.id))
+const shape = (w: W, live = allLive(w)) => adhocRuns(w, live).map((r) => ({ id: r.id, title: r.title, members: r.members.map((m) => [m.orcaSessionId, m.parentOrcaSessionId]) }))
 
 // The author's chain on 2026-11-28: brainstorm-v1 -> agent-river-v1 (run coordinator e449 and an
 // unrelated chat e161) -> ar11-* (the run's workers).
@@ -82,21 +83,21 @@ test('every chat in a branch worktree is a branch; children nest under its head'
 
 test('no ad-hoc run without a member below the top', () => {
   const closed = world([wt('top', null), wt('child', 'top')], [chat('t', 'top', 0), chat('k', 'child', 1, { open: false })])
-  assert.deepEqual(adhocRuns(closed), [])
+  assert.deepEqual(adhocRuns(closed, allLive(closed)), [])
   const folder = world([wt('top', null)], [chat('t', 'top', 0), chat('f', null, 1, { workspaceId: 'folder:af43' })])
-  assert.deepEqual(adhocRuns(folder), [])
+  assert.deepEqual(adhocRuns(folder, allLive(folder)), [])
   const unlisted = world([wt('top', null)], [chat('t', 'top', 0), chat('g', 'gone', 1)])
-  assert.deepEqual(adhocRuns(unlisted), [])
+  assert.deepEqual(adhocRuns(unlisted, allLive(unlisted)), [])
 })
 
 test('a run coordinator is never a member, even outside a cut worktree', () => {
   const w = world([wt('top', null), wt('child', 'top')], [chat('t', 'top', 0), chat('k', 'child', 1)], { runs: [run('r1', 'k')] })
-  assert.deepEqual(adhocRuns(w), [])
+  assert.deepEqual(adhocRuns(w, allLive(w)), [])
 })
 
 test('title falls back to the root chat when the worktree has no name', () => {
   const w = world([wt('top', null, { name: '' }), wt('child', 'top')], [chat('t', 'top', 0), chat('k', 'child', 1)])
-  const [r] = adhocRuns(w)
+  const [r] = adhocRuns(w, allLive(w))
   assert.equal(r.title, 'Chat t')
   assert.equal(r.members[0].name, 'Chat t')
   assert.equal(r.members[1].name, 'child')
@@ -104,7 +105,7 @@ test('title falls back to the root chat when the worktree has no name', () => {
 
 test('a lineage cycle does not loop or repeat a member', () => {
   const w = world([wt('a', 'b'), wt('b', 'a'), wt('c', 'a')], [chat('sa', 'a', 0), chat('sb', 'b', 1), chat('sc', 'c', 2)])
-  const ids = adhocRuns(w).flatMap((r) => r.members.map((m) => m.orcaSessionId)).sort()
+  const ids = adhocRuns(w, allLive(w)).flatMap((r) => r.members.map((m) => m.orcaSessionId)).sort()
   assert.deepEqual(ids, ['sa', 'sb', 'sc'])
 })
 
@@ -116,4 +117,14 @@ test("a self-dispatch row on the coordinator does not cut the coordinator's work
     { runs: [run('r1', 'coord')], dispatches: [self] }
   )
   assert.deepEqual(shape(w)[0].members, [['t', null], ['k', 't']])
+})
+
+test('a run that is not live frees its sessions and worktrees: its coordinator roots an ad-hoc run', () => {
+  const w = world(
+    [wt('top', null), wt('worker', 'top', { orchestrationRunId: 'old' }), wt('child', 'top')],
+    [chat('coord', 'top', 0), chat('wk', 'worker', 1), chat('k', 'child', 2)],
+    { runs: [run('old', 'coord')], dispatches: [dispatch('d1', 'old', 'wk')] }
+  )
+  assert.deepEqual(shape(w, new Set()), [{ id: 'adhoc:r::/w/top', title: 'top', members: [['coord', null], ['wk', 'coord'], ['k', 'coord']] }])
+  assert.deepEqual(shape(w), [])
 })

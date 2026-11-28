@@ -188,7 +188,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const active = activeSessions(w, now)
     // Every open chat is read from the database for the lineage; transcripts only for those in a
     // run or an ad-hoc run.
-    const shown = new Set(adhocRuns(w).flatMap((a) => a.members.map((m) => m.orcaSessionId)))
+    const liveRunIds = new Set(w.runs.filter((r) => isLive(w, r, now)).map((r) => r.id))
+    const shown = new Set(adhocRuns(w, liveRunIds).flatMap((a) => a.members.map((m) => m.orcaSessionId)))
     for (const r of rows.runs) if (r.coordinatorOrcaSessionId) shown.add(r.coordinatorOrcaSessionId)
     for (const d of rows.dispatches) if (d.assigneeOrcaSessionId) shown.add(d.assigneeOrcaSessionId)
     const live = new Set<string>()
