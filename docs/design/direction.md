@@ -15,7 +15,7 @@ THESIS: Tokens are a river. The coordinator is the source; every dispatch is a b
 
 OWN-WORLD: Deep slate ground #0F1216 with a cooler rail #151A20. Model inks as river colours: Opus ochre #E39257, Sonnet glacier #63B6CC, Haiku sage #A3CB8F. Saffron #F2C14E is held only for waiting-on-you, vermilion #E5534B only for failure. Geist for UI, Geist Mono tabular for every number. Minard-style annotations: small mono numbers set directly on the bands.
 
-AS BUILT: the panel sits inside Orca, so ground, rails, borders, text, radius and fonts follow Orca's theme variables (`--orca-card` as ground, Orca's sans and mono stacks, light and dark). The slate palette and Geist fonts above remain only as the fallback when Orca provides no variables. Bands and status are coloured by status, not by model; the status colours stay the plugin's own, with light-mode variants at 4.5:1 or more. Tokens: `panel/style.css`.
+AS BUILT: the panel sits inside Orca, so ground, rails, borders, text, radius and fonts follow Orca's theme variables (`--orca-card` as ground, Orca's sans and mono stacks, light and dark). The slate palette and Geist fonts above remain only as the fallback when Orca provides no variables. Bands and status are coloured by status, not by model; the status colours stay the plugin's own, with light-mode variants at 4.5:1 or more. Tokens: `plugin/panel/style.css`.
 
 STORY: In one glance: what flows (moving current), what pooled (saffron, waiting for you), what dried up (done, desaturated) and what broke (frayed vermilion end).
 

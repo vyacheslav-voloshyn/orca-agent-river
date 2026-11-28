@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent River preview</title>
-<link rel="stylesheet" href="../panel/style.css">
-<link rel="stylesheet" href="../panel/flow.css">
-<link rel="stylesheet" href="../panel/timeline.css">
+<link rel="stylesheet" href="../plugin/panel/style.css">
+<link rel="stylesheet" href="../plugin/panel/flow.css">
+<link rel="stylesheet" href="../plugin/panel/timeline.css">
 <style>
   /* The sidebar is 320 to 420 px wide; ?width= picks one. */
   #app{width:var(--w,380px);border-right:1px solid var(--ar-border)}
@@ -120,6 +120,6 @@
     window.preview = { emit: (name, payload) => listeners.get(name)?.forEach((fn) => fn(payload)), load }
   })()
 </script>
-<script type="module" src="../panel/app.js"></script>
+<script type="module" src="../plugin/panel/app.js"></script>
 </body>
 </html>

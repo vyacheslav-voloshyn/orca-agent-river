@@ -50,7 +50,7 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   never parses other transcripts for this. The panel still never polls.
 - Feed: computed by the worker into the snapshot's run view (`activity`, at most 10 entries), so
   the panel only renders it.
-- Parsing transcript lines into steps and building the feed are pure functions in `src/domain/`,
+- Parsing transcript lines into steps and building the feed are pure functions in `plugin/src/domain/`,
   with tests.
 
 ## As built
@@ -59,14 +59,14 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   clicking a row selects it, clicking it again clears the selection. The top row's branch is the
   whole run, so selecting it dims nothing.
 - Steps: up to 8, newest last. A tool step is the tool's name and its argument (`callStep` in
-  `src/domain/steps.ts`, sharing the argument rules with the row's step text); an MCP tool shows as
+  `plugin/src/domain/steps.ts`, sharing the argument rules with the row's step text); an MCP tool shows as
   `<server> <tool>`. An error step is the result's first line, without Claude Code's
   `<tool_use_error>` tags, marked `error`. The panel asks at once on a selection change and throttles
   only the asks a new `lastOutputAt` triggers (one immediately, then at most one per 2 s, trailing).
   An agent without a transcript is not asked for. Tool results and thinking fill most of a
   transcript's bytes, so a 64 KiB tail held only 3 or 4 steps for most of the 40 newest local
   transcripts. The worker therefore reads the tail in windows of 64, 128 and 256 KiB
-  (`stepsFromTail` in `src/domain/transcript.ts`) and stops at the first that holds 8 steps; 256 KiB
+  (`stepsFromTail` in `plugin/src/domain/transcript.ts`) and stops at the first that holds 8 steps; 256 KiB
   is the last window, and gave 8 steps for 26 of those 40. Past it the dock shows fewer. When the
   256 KiB window holds no step at all, typically because the newest line (a large tool result) is
   longer than the window and so no whole line fits, the tail is read once more up to 1 MiB, the

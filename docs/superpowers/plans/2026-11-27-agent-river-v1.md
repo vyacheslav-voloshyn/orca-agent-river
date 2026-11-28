@@ -45,35 +45,36 @@ Status: approved by the author on 2026-11-27.
 ## File Structure
 
 ```
-orca-plugin.json                 manifest (Task 12)
 package.json                     "type": "module", test script (Task 2)
 .gitignore                       .orca/ (Task 2)
-src/worker.ts                    wiring only (Task 12, 13, 18)
-src/cli.ts                       find and run the orca CLI (Task 11)
-src/actions.ts                   quick actions to CLI or host calls (Task 11)
-src/sources/orchestration.ts     orchestration.db reader + schema check (Task 7)
-src/sources/sessions.ts          agent-session-domain.db reader, transcript paths (Task 8)
-src/sources/transcripts.ts       JsonlTail, watcher, subagent discovery, tail text (Task 9)
-src/sources/orca.ts              agents.list over workspaces + agent.status.changed (Task 10)
-src/domain/types.ts              rows, snapshot and bridge contract (Task 2)
-src/domain/time.ts               toMs (Task 2)
-src/domain/usage.ts              model family, usage sums, price table, cost (Task 2)
-src/domain/steps.ts              tool call or text to one-line step (Task 2)
-src/domain/transcript.ts         parseLine, applyEntry, rate (Task 3)
-src/domain/status.ts             deriveStatus (Task 4)
-src/domain/tree.ts               buildTree: dispatch folding, nesting, subagents (Task 5)
-src/domain/runs.ts               liveness, run views, snapshot, status bar text (Task 6, 13)
-panel/index.html, panel/app.js, panel/style.css       shell, header, tabs, bridge (Task 14)
-panel/format.js, panel/icons.js                       number/clock format, lucide paths (Task 14)
-panel/river.js                                        pure geometry for Flow and Timeline (Task 15)
-panel/flow.js, panel/flow.css                         Flow tab (Task 16)
-panel/timeline.js, panel/timeline.css                 Timeline tab (Task 17)
-panel/vendor/preact-htm.js, panel/vendor/LICENSE-*    vendored Preact + htm (Task 14)
-panel/fonts/*.woff2, panel/fonts/OFL.txt              Geist, Geist Mono (Task 14)
 dev/preview.html, dev/fixtures/*.json                 panel preview with a fake window.orca (Task 14)
+plugin/                          the plugin package, what Orca installs
+  orca-plugin.json               manifest (Task 12)
+  src/worker.ts                  wiring only (Task 12, 13, 18)
+  src/cli.ts                     find and run the orca CLI (Task 11)
+  src/actions.ts                 quick actions to CLI or host calls (Task 11)
+  src/sources/orchestration.ts   orchestration.db reader + schema check (Task 7)
+  src/sources/sessions.ts        agent-session-domain.db reader, transcript paths (Task 8)
+  src/sources/transcripts.ts     JsonlTail, watcher, subagent discovery, tail text (Task 9)
+  src/sources/orca.ts            agents.list over workspaces + agent.status.changed (Task 10)
+  src/domain/types.ts            rows, snapshot and bridge contract (Task 2)
+  src/domain/time.ts             toMs (Task 2)
+  src/domain/usage.ts            model family, usage sums, price table, cost (Task 2)
+  src/domain/steps.ts            tool call or text to one-line step (Task 2)
+  src/domain/transcript.ts       parseLine, applyEntry, rate (Task 3)
+  src/domain/status.ts           deriveStatus (Task 4)
+  src/domain/tree.ts             buildTree: dispatch folding, nesting, subagents (Task 5)
+  src/domain/runs.ts             liveness, run views, snapshot, status bar text (Task 6, 13)
+  panel/index.html, panel/app.js, panel/style.css     shell, header, tabs, bridge (Task 14)
+  panel/format.js, panel/icons.js                     number/clock format, lucide paths (Task 14)
+  panel/river.js                                      pure geometry for Flow and Timeline (Task 15)
+  panel/flow.js, panel/flow.css                       Flow tab (Task 16)
+  panel/timeline.js, panel/timeline.css               Timeline tab (Task 17)
+  panel/vendor/preact-htm.js, panel/vendor/LICENSE-*  vendored Preact + htm (Task 14)
+  panel/fonts/*.woff2, panel/fonts/OFL.txt            Geist, Geist Mono (Task 14)
 ```
 
-Tests sit next to the module they test: `src/**/*.test.ts`, `panel/river.test.js`.
+Tests sit next to the module they test: `plugin/src/**/*.test.ts`, `plugin/panel/river.test.js`. The task steps below name the plugin's files relative to `plugin/`.
 
 ## Parallelism
 

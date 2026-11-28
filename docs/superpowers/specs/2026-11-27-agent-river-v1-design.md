@@ -83,7 +83,7 @@ data; when it lands, the reader is the only module to swap.
 
 ## Domain model
 
-Pure TypeScript in `src/domain/`, no Node or Orca imports, unit-tested.
+Pure TypeScript in `plugin/src/domain/`, no Node or Orca imports, unit-tested.
 
 - **Run**: id, objective, coordinator (an Agent), created at, elapsed, totals (tokens by model, rate),
   `waitingCount` (agents in Needs you). The run summary each live run sends for the dropdown and the
@@ -168,16 +168,17 @@ the single join path (one code path); the event pair is the replacement route if
 ## Architecture
 
 ```
-orca-plugin.json          trusted-worker, main src/worker.ts, one html panel, one status bar item
-src/worker.ts             wiring only: start sources, publish snapshots, route actions
-src/sources/orchestration.ts   read-only node:sqlite reader for orchestration.db (+ schema check)
-src/sources/sessions.ts        read-only reader for agent-session-domain.db (Orca id -> Claude ids, path)
-src/sources/transcripts.ts     incremental JSONL tail per file (byte offset, partial-line buffer)
-src/sources/orca.ts            host API: agents.list + agent.status.changed
-src/domain/*.ts                Run/Agent model, status rules, usage, pricing, step text (pure)
-src/actions.ts                 quick actions -> CLI calls / host calls
-src/cli.ts                     find and run the orca CLI (borrowed, screen-reader safe)
-panel/index.html, panel/app.js, panel/river.js (pure geometry), panel/vendor/preact-htm.js, panel/fonts/
+plugin/                   the plugin package, what Orca installs
+  orca-plugin.json        trusted-worker, main src/worker.ts, one html panel, one status bar item
+  src/worker.ts           wiring only: start sources, publish snapshots, route actions
+  src/sources/orchestration.ts  read-only node:sqlite reader for orchestration.db (+ schema check)
+  src/sources/sessions.ts      read-only reader for agent-session-domain.db (Orca id -> Claude ids, path)
+  src/sources/transcripts.ts   incremental JSONL tail per file (byte offset, partial-line buffer)
+  src/sources/orca.ts          host API: agents.list + agent.status.changed
+  src/domain/*.ts              Run/Agent model, status rules, usage, pricing, step text (pure)
+  src/actions.ts               quick actions -> CLI calls / host calls
+  src/cli.ts                   find and run the orca CLI (borrowed, screen-reader safe)
+  panel/index.html, panel/app.js, panel/river.js (pure geometry), panel/vendor/preact-htm.js, panel/fonts/
 ```
 
 **Update loop.**
@@ -431,9 +432,9 @@ Decided during the build:
 ## Ad-hoc runs from worktree lineage (2026-11-28)
 
 Status: approved by the coordinator on 2026-11-28 (the CLI read, session-level dedup with the
-coordinator's worktree kept, chats only, no Send) and built: `src/domain/adhoc.ts` (members, dedup,
-lineage tree), `buildSessionTree` in `src/domain/tree.ts`, `src/sources/lineage.ts` (the CLI
-listing), the session kind in `src/domain/status.ts` and `src/domain/runs.ts`.
+coordinator's worktree kept, chats only, no Send) and built: `plugin/src/domain/adhoc.ts` (members, dedup,
+lineage tree), `buildSessionTree` in `plugin/src/domain/tree.ts`, `plugin/src/sources/lineage.ts` (the CLI
+listing), the session kind in `plugin/src/domain/status.ts` and `plugin/src/domain/runs.ts`.
 
 Agents started with `orca agent launch` or `worktree create --agent`, without orchestration, have no
 run row, and `agent_session_records` has no parent or launcher field. The only link between them is
@@ -460,7 +461,7 @@ This is the only CLI call used for reading data; the plugin still reads no other
 `~/.config/orca`. It runs at start, every 30 s, and when a chat
 appears whose `workspaceId` the last good listing was not asked about (at most once per 5 s); 150 ms
 each. A worktree that listing lacked (deleted, its tab still open) waits for the 30 s pace, so it
-does not keep the CLI running every 5 s (`lineageWait` in `src/sources/lineage.ts`). On an error the
+does not keep the CLI running every 5 s (`lineageWait` in `plugin/src/sources/lineage.ts`). On an error the
 last listing stays, the worker logs it and keeps the 30 s pace until a listing succeeds; a `truncated` listing is used as it is.
 Without a CLI there are no ad-hoc runs and nothing else changes. Folder parents (`workspaceLineage`)
 and parents in another Orca store (`crossStoreParent`) are left out.
@@ -496,7 +497,7 @@ Subagents nest under their session as in runs.
 and some member is `working`, `blocked` or `waiting` in Orca or wrote its transcript in the last
 60 min. So idle chats left open do not keep it in the dropdown. Transcripts are read only for
 the members of a live pseudo-run, so before they are read a recent write is told by the transcript
-file's modification time (`transcriptSessions` in `src/domain/runs.ts`, which also names every
+file's modification time (`transcriptSessions` in `plugin/src/domain/runs.ts`, which also names every
 run's chats).
 
 **Status.** The run rules, with the session in the worker's place: Needs you for Orca `blocked` or
@@ -514,7 +515,7 @@ and the status bar count pseudo-runs like runs.
 
 **Actions.** Open chat (`workspace.open` with the session's workspace) and Read output (transcript
 tail). The snapshot's run view carries them as `allowedActions` (`ADHOC_ACTIONS` in
-`src/domain/adhoc.ts`, null for an orchestration run); the panel offers only these two, and the
+`plugin/src/domain/adhoc.ts`, null for an orchestration run); the panel offers only these two, and the
 worker refuses the rest for an ad-hoc run: no Send or Reply, no Open worktree, Stop, Retry, Merge, Review diff, Resolve
 or Deny.
 

@@ -12,10 +12,10 @@ Status: v1.1 (manifest version 1.1.0). Orca 1.4.277 or later, Linux. Claude Code
 - **Flow tab:** one row per agent (coordinator, workers, nested workers, subagents) with an Orca status icon, a status word (`Working`, `Needs you`, `Quiet 7m`, `Blocked`, `Done`, `Failed`), the current step and a meta line (kind, model, tokens, rate, time). A river of bands beside the rows: band width is tokens, a moving current means the agent is producing tokens now. `Collapse done` folds finished rows and is on by default.
 - **Flow dock:** pinned under the tree in the space it leaves. With an agent selected (the focused row; clicking a row selects it, clicking it again clears the selection) it shows that agent's name, status, model and tokens, its last 8 steps with relative times (tool calls as `Bash pnpm test`, `Edit src/a.ts`, assistant text, tool errors marked `error`) from the end of its own transcript (read in windows of 64, 128, then 256 KiB until it holds 8 steps, and up to 1 MiB when it holds none), and the row's quick actions. With nothing selected it shows the run's last 10 events, newest first: dispatched, done, failed, needs you, gate opened and resolved (when `decision_gates` has `created_at` and `resolved_at`), went quiet; clicking one selects that agent. When the tree leaves it less than about 150 px (header, four lines, actions), the dock folds to its header line; its toggle unfolds it over the tree's lower part until the selection changes.
 - **Timeline tab:** each agent's run time on a shared time axis.
-- **Theme:** the panel takes its surfaces, borders, text, radius and fonts from Orca's theme variables and follows a dark/light switch in place. Status colours (`Needs you` saffron, `Working` cyan and the rest) are the plugin's own, with darker variants in light mode. All colours are `--ar-*` tokens in `panel/style.css`.
+- **Theme:** the panel takes its surfaces, borders, text, radius and fonts from Orca's theme variables and follows a dark/light switch in place. Status colours (`Needs you` saffron, `Working` cyan and the rest) are the plugin's own, with darker variants in light mode. All colours are `--ar-*` tokens in `plugin/panel/style.css`.
 - **Status bar:** counts over every live run, for example `2 need you · 5 working`; `1 live run` when nobody works or waits; `river ?` when a database cannot be read or lacks a column the plugin uses. Hidden when nothing is live. Clicking it opens the panel.
 
-A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. A chat that moved on to a newer run (`run-create`, `run-use`) coordinates only that one, as Orca's `run-current` decides; the older run keeps no coordinator chat. A pending decision gate shows `Needs you` on its task's worker row, even when that worker stopped, failed or finished (Orca opens a gate only once the task's worker is no longer active); a gate on a task no worker holds is shown on the coordinator. A rerun worker (`worker-start --retry-of`) shares one row with the attempts it replaced, showing the latest attempt's status, step and chat, and the tokens, cache reads and cost of all of them (an earlier attempt's subagents are not shown). Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
+A run is live while its coordinator chat is open in Orca and the run has open work, or while any of its transcripts was written in the last 60 minutes. A chat that moved on to a newer run (`run-create`, `run-use`) coordinates only that one, as Orca's `run-current` decides; the older run keeps no coordinator chat. A pending decision gate shows `Needs you` on its task's worker row, even when that worker stopped, failed or finished (Orca opens a gate only once the task's worker is no longer active); a gate on a task no worker holds is shown on the coordinator. A rerun worker (`worker-start --retry-of`) shares one row with the attempts it replaced, showing the latest attempt's status, step and chat, and the tokens, cache reads and cost of all of them (an earlier attempt's subagents are not shown). Tokens shown are input + output + cache creation; cache reads are listed separately. Cost uses the list prices in `plugin/src/domain/usage.ts` (the newest model of each family) and is always an estimate; it is left out when a model family has no price.
 
 ### Ad-hoc runs
 
@@ -32,10 +32,10 @@ Agents started with `orca agent launch` or `worktree create --agent`, without or
 On Linux a bare `orca` starts the GNOME screen reader, so run the Orca CLI by its full path, for example `~/.config/orca/linux-orca-cli-shim/orca`.
 
 ```sh
-orca plugin install <path or owner/repo>
+orca plugin install <path of the plugin/ folder>
 ```
 
-Development loop, with `<dir>` the absolute path of this folder:
+The plugin package is the `plugin/` folder; the repository root holds the docs, the preview and the test script. Development loop, with `<dir>` the absolute path of `plugin/`:
 
 ```sh
 orca plugin dev watch <dir>
@@ -102,21 +102,22 @@ When a database cannot be read or lacks a column, the panel shows a banner inste
 npm test
 ```
 
-Runs `node --test` over `src/**/*.test.ts` and `panel/**/*.test.js`. Node 24 runs the TypeScript directly by type stripping; there is no build step and no runtime dependency. `dev/preview.html` renders the panel with a fake `window.orca` and the snapshots in `dev/fixtures/` (`?fixture=flow-asks`). `?width=` sets the panel width; `?theme=dark|light|none`, or the buttons beside the panel, set Orca's dark or light theme variables or none, which shows the plugin's fallback palette. Serve the folder over HTTP, for example `python3 -m http.server`, because the fixtures are fetched.
+Runs `node --test` over `plugin/src/**/*.test.ts` and `plugin/panel/**/*.test.js`. Node 24 runs the TypeScript directly by type stripping; there is no build step and no runtime dependency. `dev/preview.html` renders the panel with a fake `window.orca` and the snapshots in `dev/fixtures/` (`?fixture=flow-asks`). `?width=` sets the panel width; `?theme=dark|light|none`, or the buttons beside the panel, set Orca's dark or light theme variables or none, which shows the plugin's fallback palette. Serve the repository root over HTTP, for example `python3 -m http.server`, because the fixtures are fetched.
 
 ## Repository
 
-- `src/domain/`: pure model (status rules, tree, usage and prices, step text, run assembly), no Node or Orca imports.
-- `src/sources/`: the two database readers, the transcript tail and watcher, Orca host events.
-- `src/worker.ts`, `src/actions.ts`, `src/cli.ts`: wiring, quick actions, CLI discovery.
-- `panel/`: html panel (Preact + htm, vendored), river geometry, fonts.
-- `assets/`: the catalog listing images named in `orca-plugin.json` (icon, cover, six screenshots in dark and light), composed from live panel captures of a staged demo run. `docs/media/demo.gif`: the demo above.
+- `plugin/`: the plugin package, the only folder Orca installs. It holds `orca-plugin.json`, the code, the listing images and a copy of `LICENSE`.
+- `plugin/src/domain/`: pure model (status rules, tree, usage and prices, step text, run assembly), no Node or Orca imports.
+- `plugin/src/sources/`: the two database readers, the transcript tail and watcher, Orca host events.
+- `plugin/src/worker.ts`, `plugin/src/actions.ts`, `plugin/src/cli.ts`: wiring, quick actions, CLI discovery.
+- `plugin/panel/`: html panel (Preact + htm, vendored), river geometry, fonts.
+- `plugin/assets/`: the catalog listing images named in `plugin/orca-plugin.json` (icon, cover, six screenshots in dark and light), composed from live panel captures of a staged demo run. `docs/media/demo.gif`: the demo above.
 - `docs/brief.md`: what we want and why. `docs/design/`: the mockups (`mockups/Flow.dc.html`, header from `mockups/RunsDropdown.dc.html`). `docs/research/`: research notes. `PRODUCT.md`: product context for design work.
 
 ## Third-party code
 
-- Preact and htm, vendored in `panel/vendor/`: MIT (`panel/vendor/LICENSE-preact`, `panel/vendor/LICENSE-htm`).
-- Geist and Geist Mono, in `panel/fonts/`: SIL Open Font License (`panel/fonts/OFL.txt`).
+- Preact and htm, vendored in `plugin/panel/vendor/`: MIT (`plugin/panel/vendor/LICENSE-preact`, `plugin/panel/vendor/LICENSE-htm`).
+- Geist and Geist Mono, in `plugin/panel/fonts/`: SIL Open Font License (`plugin/panel/fonts/OFL.txt`).
 - Ideas from `chandraliuswanto/orca-subagent-graph` (MIT): building the tree from `creator_dispatch_id` with follow-ups folded, CLI path discovery, running `.ts` on Node 24 with `node --test`.
 
 License: MIT.
