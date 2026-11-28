@@ -34,15 +34,15 @@ test('rowX: 66 for depth 0 and 1, then +30 per level, capped at depth 4', () => 
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(rowX), [66, 66, 96, 126, 156, 156, 156])
 })
 
-test('mockup run reproduces the mockup geometry', () => {
+test('the mockup run lays out with an unmeasured needs-you card', () => {
   const out = layoutFlow(mockupRun(), flowOpts)
-  assert.deepEqual(out.rows.map((r) => r.top), [6, 78, 150, 182, 250, 402, 474, 542, 574])
-  assert.deepEqual(out.rows.map((r) => r.ly), [21, 93, 165, 197, 265, 417, 489, 557, 589])
+  assert.deepEqual(out.rows.map((r) => r.top), [6, 78, 150, 182, 250, 394, 466, 534, 566])
+  assert.deepEqual(out.rows.map((r) => r.ly), [21, 93, 165, 197, 265, 409, 481, 549, 581])
   assert.deepEqual(out.rows.map((r) => r.x), [66, 66, 96, 96, 66, 66, 96, 66, 66])
   assert.deepEqual(out.rows.filter((r) => r.compact).map((r) => r.id), ['search', 'docs'])
-  assert.equal(out.height, 656)
+  assert.equal(out.height, 648)
   assert.equal(bandOf(out, 'api').d, 'M39.8 21.0 L39.8 85.0 Q39.8 93.0 47.8 93.0 L54 93.0')
-  assert.equal(bandOf(out, 'seed').d, 'M73.6 429.0 L73.6 482.0 Q73.6 489.0 80.6 489.0 L84 489.0')
+  assert.equal(bandOf(out, 'seed').d, 'M73.6 421.0 L73.6 474.0 Q73.6 481.0 80.6 481.0 L84 481.0')
   assert.deepEqual([out.lake.x, out.lake.y, out.lake.w], [6, 18, 48])
   assert.equal(bandOf(out, 'coord'), undefined)
   assert.deepEqual(out.bands.map((b) => [b.id, b.delay]), [
@@ -125,12 +125,23 @@ test('a row at the depth cap gets no band: there is no room left of its box', ()
   assert.equal(out.rows.at(-1).x, 156)
 })
 
-test('a needs-you row is 80 px taller; a focused done row is not compact', () => {
+// A gate card with a one-line ask is 119 px tall, 20 px less than the two-line fallback.
+test('a measured needs-you card takes its own height plus the row gap', () => {
+  const agents = [agent('c', null, 0, 'working', 100), agent('g', 'c', 1, 'needs', 40), agent('x', 'c', 1, 'working', 40), agent('d', 'c', 1, 'needs', 10)]
+  const out = layoutFlow(agents, { ...flowOpts, cardHeights: { g: 119, x: 500, d: 0 } })
+  assert.equal(out.rows[2].top - out.rows[1].top, 119 + 5)
+  // A height for a row that is not a card, or a zero height, is ignored.
+  assert.equal(out.rows[3].top - out.rows[2].top, 72)
+  assert.equal(out.height, out.rows[3].top + 72 + 72 + 10)
+  assert.equal(bandOf(out, 'x').d.endsWith(' ' + (out.rows[2].top + 15).toFixed(1)), true)
+})
+
+test('an unmeasured needs-you row is 72 px taller; a focused done row is not compact', () => {
   const run = (status) => [agent('c', null, 0, 'working', 100), agent('w', 'c', 1, status, 40), agent('x', 'c', 1, 'working', 40)]
   const working = layoutFlow(run('working'), flowOpts)
   const needs = layoutFlow(run('needs'), flowOpts)
-  assert.equal(needs.rows[2].top - working.rows[2].top, 80)
-  assert.equal(needs.height - working.height, 80)
+  assert.equal(needs.rows[2].top - working.rows[2].top, 72)
+  assert.equal(needs.height - working.height, 72)
 
   const done = run('done')
   assert.equal(layoutFlow(done, flowOpts).rows[1].compact, true)

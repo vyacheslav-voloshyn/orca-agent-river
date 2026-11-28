@@ -76,9 +76,9 @@ export function Timeline({ snap, now }) {
 
   return html`<div class="scroll tl-scroll">
     <div class="tl-legend">
-      <span><svg width="16" height="6" aria-hidden="true"><path d="M1 3H15" stroke="#4A5661" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round" /></svg>queued</span>
-      <span><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" stroke="#63B6CC" stroke-width="6" /></svg>running, colour is status</span>
-      <span><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" stroke="#F2C14E" stroke-width="6" stroke-dasharray="2 2" /></svg>waiting for you</span>
+      <span><svg width="16" height="6" aria-hidden="true"><path d="M1 3H15" style="stroke:var(--ar-queued)" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round" /></svg>queued</span>
+      <span><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" style="stroke:var(--ar-working)" stroke-width="6" /></svg>running, colour is status</span>
+      <span><svg width="16" height="6" aria-hidden="true"><path d="M0 3H16" style="stroke:var(--ar-needs)" stroke-width="6" stroke-dasharray="2 2" /></svg>waiting for you</span>
     </div>
 
     <div class="tl-board" ref=${boardRef} style=${'height:' + (TOP + Math.max(0, lanesH) + 6) + 'px'}>
@@ -99,12 +99,12 @@ export function Timeline({ snap, now }) {
             aria-label=${a.name + ', ' + word(a).toLowerCase() + ', show details'} onClick=${() => setSelId(a.id)}>
             <span class=${'tl-label' + (selected ? ' on' : ended(a) ? ' off' : '')} style=${'padding-left:' + (8 + a.depth * 12) + 'px'}>${a.name}</span>
             <svg width=${trackWidth} height=${LANE} class="tl-track" aria-hidden="true">
-              ${l.queue && html`<path d=${l.queue} fill="none" stroke="#4A5661" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round" />`}
+              ${l.queue && html`<path d=${l.queue} fill="none" style="stroke:var(--ar-queued)" stroke-width="2" stroke-dasharray="1 3" stroke-linecap="round" />`}
               ${l.run && html`<path d=${l.run} fill="none" class="lane-run"
                 style=${'stroke:' + color + ';stroke-width:6px;--len:' + l.runLen + ';animation-delay:' + (120 + i * 45) + 'ms;opacity:' + (ended(a) ? 0.45 : 0.9)} />`}
               ${l.run && working && html`<path d=${l.run} fill="none" class="current tl-current"
                 style=${'animation-duration:' + (2.4 / (a.rateKPerMin || 1)).toFixed(2) + 's'} />`}
-              ${l.wait && html`<path d=${l.wait} fill="none" stroke="#F2C14E" stroke-width="6" stroke-dasharray="2 2" />`}
+              ${l.wait && html`<path d=${l.wait} fill="none" style="stroke:var(--ar-needs)" stroke-width="6" stroke-dasharray="2 2" />`}
             </svg>
           </button>`
         })}
