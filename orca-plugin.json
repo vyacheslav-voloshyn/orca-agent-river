@@ -21,7 +21,7 @@
     },
     {
       "path": "assets/screenshots/tree-light.png",
-      "alt": "A run tree with Working, Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, light theme.",
+      "alt": "A run tree with Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, light theme.",
       "caption": "Every run as a live tree",
       "theme": "light"
     },
