@@ -34,7 +34,7 @@ test('rowX: 66 for depth 0 and 1, then +30 per level, capped at depth 4', () => 
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(rowX), [66, 66, 96, 126, 156, 156, 156])
 })
 
-test('mockup run reproduces the mockup geometry', () => {
+test('the mockup run lays out with an unmeasured needs-you card', () => {
   const out = layoutFlow(mockupRun(), flowOpts)
   assert.deepEqual(out.rows.map((r) => r.top), [6, 78, 150, 182, 250, 394, 466, 534, 566])
   assert.deepEqual(out.rows.map((r) => r.ly), [21, 93, 165, 197, 265, 409, 481, 549, 581])
@@ -125,8 +125,7 @@ test('a row at the depth cap gets no band: there is no room left of its box', ()
   assert.equal(out.rows.at(-1).x, 156)
 })
 
-// Regression: a gate card with a one-line ask is 119 px tall, but its slot was the two-line
-// estimate, which left 33 px under it.
+// A gate card with a one-line ask is 119 px tall, 20 px less than the two-line fallback.
 test('a measured needs-you card takes its own height plus the row gap', () => {
   const agents = [agent('c', null, 0, 'working', 100), agent('g', 'c', 1, 'needs', 40), agent('x', 'c', 1, 'working', 40), agent('d', 'c', 1, 'needs', 10)]
   const out = layoutFlow(agents, { ...flowOpts, cardHeights: { g: 119, x: 500, d: 0 } })
