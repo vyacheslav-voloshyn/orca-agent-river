@@ -21,8 +21,10 @@ export function buildActivity(i: ActivityInput): ActivityEvent[] {
   }
 
   for (const d of i.dispatches) {
-    const agentId = i.agentOfDispatch.get(d.id) ?? null
-    const name = (agentId && byId.get(agentId)?.name) || d.id
+    // A dispatch no node folds (a self-dispatch) has no row to name or select, only its raw id.
+    const agentId = i.agentOfDispatch.get(d.id)
+    if (!agentId) continue
+    const name = byId.get(agentId)?.name || d.id
     push(d.dispatchedAt ?? d.createdAt, 'dispatched', name, agentId)
     if (d.status === 'completed') push(d.completedAt, 'done', name, agentId)
     if (d.status === 'failed' || d.status === 'circuit_broken') push(d.completedAt, 'failed', name, agentId)

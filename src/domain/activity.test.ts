@@ -27,12 +27,12 @@ function gate(id: string, over: Partial<GateRow> = {}): GateRow {
 
 const coordinator = agent('c:run', { kind: 'coordinator', name: 'Coordinator', parentId: null, depth: 0 })
 
-test('dispatches give dispatched, done and failed events named after their node, newest first', () => {
+test('dispatches give dispatched, done and failed events named after their node, newest first; a dispatch without a node gives none', () => {
   const feed = buildActivity({
     dispatches: [
       dispatch('ctx_a', { createdAt: T0, dispatchedAt: T0 + MIN, status: 'completed', completedAt: T0 + 5 * MIN }),
       dispatch('ctx_b', { createdAt: T0 + 2 * MIN, status: 'circuit_broken', completedAt: T0 + 3 * MIN }),
-      dispatch('ctx_orphan', { createdAt: T0 + 4 * MIN, status: 'pending' }),
+      dispatch('ctx_self', { createdAt: T0 + 4 * MIN, status: 'completed', completedAt: T0 + 6 * MIN }),
     ],
     gates: [],
     agents: [coordinator, agent('d:ctx_a', { name: 'api-export' }), agent('d:ctx_b', { name: 'e2e' })],
@@ -41,7 +41,6 @@ test('dispatches give dispatched, done and failed events named after their node,
   })
   assert.deepEqual(feed, [
     { at: T0 + 5 * MIN, kind: 'done', name: 'api-export', agentId: 'd:ctx_a' },
-    { at: T0 + 4 * MIN, kind: 'dispatched', name: 'ctx_orphan', agentId: null },
     { at: T0 + 3 * MIN, kind: 'failed', name: 'e2e', agentId: 'd:ctx_b' },
     { at: T0 + 2 * MIN, kind: 'dispatched', name: 'e2e', agentId: 'd:ctx_b' },
     { at: T0 + MIN, kind: 'dispatched', name: 'api-export', agentId: 'd:ctx_a' },
@@ -92,8 +91,10 @@ test('gates, needs-you and quiet agents add their events; missing times add none
 
 test('the feed keeps the 10 newest events', () => {
   const dispatches = Array.from({ length: 12 }, (_, i) => dispatch('ctx_' + i, { createdAt: T0 + i * MIN }))
-  const feed = buildActivity({ dispatches, gates: [], agents: [coordinator], agentOfDispatch: new Map(), quietMin: 3 })
+  const agents = [coordinator, ...dispatches.map((d) => agent('d:' + d.id, { name: 'w' + d.id.slice(4) }))]
+  const agentOfDispatch = new Map(dispatches.map((d) => [d.id, 'd:' + d.id]))
+  const feed = buildActivity({ dispatches, gates: [], agents, agentOfDispatch, quietMin: 3 })
   assert.equal(feed.length, 10)
-  assert.equal(feed[0].name, 'ctx_11')
-  assert.equal(feed[9].name, 'ctx_2')
+  assert.equal(feed[0].name, 'w11')
+  assert.equal(feed[9].name, 'w2')
 })

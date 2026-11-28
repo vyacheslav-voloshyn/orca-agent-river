@@ -73,7 +73,7 @@ reloads. Colours, borders, radius and fonts come from the panel's theme tokens.
   table still reads and the feed has no gate events. A timed-out gate adds only its opening.
 - "went quiet" is `lastOutputAt + quietMinutes` of the agent's own transcript; an agent kept Quiet
   by a subagent's later output, or a coordinator with no transcript, gets no such event.
-- A feed line names its agent; clicking it selects that agent.
+- A feed line names its agent; clicking it selects that agent. A dispatch that no row folds (a self-dispatch) gives no event.
 - The minimum room is about 150 px: the header, four list lines and the action row. The action row
   stays below the scrolling list, and the step list opens scrolled to its newest end.
 - An open Read output block counts as part of the tree's height, so opening one on a low row can
