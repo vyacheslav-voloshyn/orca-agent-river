@@ -1,21 +1,21 @@
-# Catalog entry for Agent River 1.1.1
+# Catalog entry for Agent River 1.1.2
 
-The listing release is commit `630df33` (`630df3337ffb0656f6e7b9895d35317abdc63d18`), manifest version `1.1.1`, content hash `c3225e2f16e64ff11de8daf45dd7ce47092474a141240080069dc537c1f33169`. This file was committed after that commit, so it is not part of the release it describes.
+The listing release is commit `cd45e7a` (`cd45e7ae37d32e95a6c33b830237c87550c16369`), manifest version `1.1.2`, content hash `b3695d109ace5f0bec1465d362783754c0822a9bd5a7c8abf0a90391e4ecd179`. This file was committed after that commit, so it is not part of the release it describes.
 
-The plugin package is the `plugin/` folder, so the entry's `source.path` is `plugin` and an install hashes only that folder: 60 files, 930,465 bytes. The repository root keeps the docs, the preview and the test script.
+The plugin package is the `plugin/` folder, so the entry's `source.path` is `plugin` and an install hashes only that folder: 60 files, 943,239 bytes. The repository root keeps the docs, the preview and the test script.
 
-The version is the author's call: a listed version is permanent in the community catalog, and a moved tag is refused. Change `version` in `plugin/orca-plugin.json` and regenerate before publishing if 1.1.1 is not the number you want.
+The version is the author's call: a listed version is permanent in the community catalog, and a moved tag is refused. Change `version` in `plugin/orca-plugin.json` and regenerate before publishing if 1.1.2 is not the number you want.
 
 ## How the community catalog lists a plugin
 
 `https://github.com/stablyai/orca-community-plugins` is generated: it picks up public repositories with the GitHub topic `orca-plugin` and lists their `vX.Y.Z` tags, each pinned to its commit and content hash. Pull requests are not accepted; its README says not to edit it by hand and to list a plugin by adding the topic. Community plugins are checked automatically, not reviewed. The repository already has the topic.
 
-1. Push the release commit `630df33` to GitHub as it is. The listing pins that exact commit and its file hash: merge `vyacheslav-voloshyn/agent-river-v1` into `main` with a merge commit or a fast-forward, never a squash or a rebase, then `git push origin main`.
+1. Push the release commit `cd45e7a` to GitHub as it is. The listing pins that exact commit and its file hash: merge `vyacheslav-voloshyn/ar-1.1.2-subagent-runs` into `main` with a merge commit or a fast-forward, never a squash or a rebase, then `git push origin main`.
 2. Tag the same commit and push the tag:
 
    ```sh
-   git tag -a v1.1.1 -m v1.1.1 630df3337ffb0656f6e7b9895d35317abdc63d18
-   git push origin v1.1.1
+   git tag -a v1.1.2 -m v1.1.2 cd45e7ae37d32e95a6c33b830237c87550c16369
+   git push origin v1.1.2
    ```
 
 3. Keep the topic. If it is missing: `gh repo edit vyacheslav-voloshyn/orca-agent-river --add-topic orca-plugin`.
@@ -26,7 +26,7 @@ The version is the author's call: a listed version is permanent in the community
      | jq '.repos["vyacheslav-voloshyn/orca-agent-river"]'
    ```
 
-   `v1.1.0` is recorded as `rejected`, category `under-review`, detail `code, size`. Once `v1.1.1` is listed, it installs with `orca plugin install vyacheslav-voloshyn.agent-river --catalog community`.
+   On 2026-11-28, right after `v1.1.2` was tagged, the last record was `v1.1.1`, `rejected`, category `under-review`, detail `code`. Once `v1.1.2` is listed, it installs with `orca plugin install vyacheslav-voloshyn.agent-river --catalog community`.
 
 ## Regenerate the entry
 
@@ -36,7 +36,7 @@ If anything changes the release commit, regenerate the entry from the repository
 ~/.config/orca/linux-orca-cli-shim/orca plugin release-entry plugin --json
 ```
 
-`release-entry` hashes the committed `HEAD`, not the working tree, so check out the release commit first (`git checkout v1.1.1`). It prints `entry`, which goes into `releases[0]` below, and `sourcePath`, which is `source.path`.
+`release-entry` hashes the committed `HEAD`, not the working tree, so check out the release commit first (`git checkout v1.1.2`). It prints `entry`, which goes into `releases[0]` below, and `sourcePath`, which is `source.path`.
 
 ## Entry
 
@@ -48,15 +48,15 @@ The generator writes `source` itself, pointing at the catalog's mirror and its o
   "source": {
     "kind": "git",
     "url": "https://github.com/vyacheslav-voloshyn/orca-agent-river.git",
-    "ref": "refs/tags/v1.1.1",
+    "ref": "refs/tags/v1.1.2",
     "path": "plugin"
   },
   "description": "Every live Orca orchestration run as a tree of coordinator, workers and subagents, with status, current step and tokens.",
   "releases": [
     {
-      "version": "1.1.1",
-      "commit": "630df3337ffb0656f6e7b9895d35317abdc63d18",
-      "contentHash": "c3225e2f16e64ff11de8daf45dd7ce47092474a141240080069dc537c1f33169",
+      "version": "1.1.2",
+      "commit": "cd45e7ae37d32e95a6c33b830237c87550c16369",
+      "contentHash": "b3695d109ace5f0bec1465d362783754c0822a9bd5a7c8abf0a90391e4ecd179",
       "execution": "trusted-worker",
       "minimumOrca": "1.4.277",
       "name": "Agent River",
