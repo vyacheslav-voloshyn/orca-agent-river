@@ -1,40 +1,46 @@
-# Catalog entry for Agent River 1.1.0
+# Catalog entry for Agent River 1.1.1
 
-The listing release is commit `60e86bc` (`60e86bccc1b4e834f03090630d5489eff92d82a6`), manifest version `1.1.0`, content hash `a1e4e520185f545c8b200c43ad98ce21f409e135bbaf6b043cdc27fe62ab4441`. This file was committed after that commit, so it is not part of the release it describes.
+The listing release is commit `630df33` (`630df3337ffb0656f6e7b9895d35317abdc63d18`), manifest version `1.1.1`, content hash `c3225e2f16e64ff11de8daf45dd7ce47092474a141240080069dc537c1f33169`. This file was committed after that commit, so it is not part of the release it describes.
 
-The version is the author's call: a listed version is permanent in the community catalog and the directory, and a moved tag never replaces it. Change `version` in `orca-plugin.json` and regenerate before publishing if 1.1.0 is not the number you want.
+The plugin package is the `plugin/` folder, so the entry's `source.path` is `plugin` and an install hashes only that folder: 60 files, 930,465 bytes. The repository root keeps the docs, the preview and the test script.
 
-## Before either route
+The version is the author's call: a listed version is permanent in the community catalog, and a moved tag is refused. Change `version` in `plugin/orca-plugin.json` and regenerate before publishing if 1.1.1 is not the number you want.
 
-1. Push the release commit `60e86bc` to GitHub as it is. Both routes pin that exact commit and its file hash: merge `vyacheslav-voloshyn/agent-river-v1` into `main` with a merge commit or a fast-forward, never a squash or a rebase, then `git push origin main`.
+## How the community catalog lists a plugin
+
+`https://github.com/stablyai/orca-community-plugins` is generated: it picks up public repositories with the GitHub topic `orca-plugin` and lists their `vX.Y.Z` tags, each pinned to its commit and content hash. Pull requests are not accepted; its README says not to edit it by hand and to list a plugin by adding the topic. Community plugins are checked automatically, not reviewed. The repository already has the topic.
+
+1. Push the release commit `630df33` to GitHub as it is. The listing pins that exact commit and its file hash: merge `vyacheslav-voloshyn/agent-river-v1` into `main` with a merge commit or a fast-forward, never a squash or a rebase, then `git push origin main`.
 2. Tag the same commit and push the tag:
 
    ```sh
-   git tag -a v1.1.0 -m v1.1.0 60e86bccc1b4e834f03090630d5489eff92d82a6
-   git push origin v1.1.0
+   git tag -a v1.1.1 -m v1.1.1 630df3337ffb0656f6e7b9895d35317abdc63d18
+   git push origin v1.1.1
    ```
 
-If anything else changes the release commit, regenerate the entry from a checkout at the new commit:
+3. Keep the topic. If it is missing: `gh repo edit vyacheslav-voloshyn/orca-agent-river --add-topic orca-plugin`.
+4. Check the state the generator recorded:
+
+   ```sh
+   gh api repos/stablyai/orca-community-plugins/contents/status.json -H "Accept: application/vnd.github.raw" \
+     | jq '.repos["vyacheslav-voloshyn/orca-agent-river"]'
+   ```
+
+   `v1.1.0` is recorded as `rejected`, category `under-review`, detail `code, size`. Once `v1.1.1` is listed, it installs with `orca plugin install vyacheslav-voloshyn.agent-river --catalog community`.
+
+## Regenerate the entry
+
+If anything changes the release commit, regenerate the entry from the repository root with the new release commit checked out:
 
 ```sh
-~/.config/orca/linux-orca-cli-shim/orca plugin release-entry . --json
+~/.config/orca/linux-orca-cli-shim/orca plugin release-entry plugin --json
 ```
 
-`release-entry` hashes the committed `HEAD`, not the working tree, so run it with the release commit checked out (`git checkout v1.1.0`), then paste its `entry` into `releases[0]` below.
+`release-entry` hashes the committed `HEAD`, not the working tree, so check out the release commit first (`git checkout v1.1.1`). It prints `entry`, which goes into `releases[0]` below, and `sourcePath`, which is `source.path`.
 
-## Route 1: the Orca plugin directory (topic and tag)
+## Entry
 
-From `https://orca.dev/plugins/add` and section 4 of Orca's `docs/reference/plugin-authoring.md`. There is no form or pull request: the directory picks up public repositories with the `orca-plugin` topic and lists the newest `vX.Y.Z` tag, pinned to its commit and file hash, usually within an hour.
-
-1. Push and tag as above.
-2. Add the topic: `gh repo edit vyacheslav-voloshyn/orca-agent-river --add-topic orca-plugin`.
-3. Check the status page: `https://orca.dev/plugins/vyacheslav-voloshyn/orca-agent-river`.
-
-The orca.dev page still says to set `publisher`; the manifest reference says the field is deprecated and Orca derives the publisher from the repository owner (`vyacheslav-voloshyn`), so the manifest leaves it out.
-
-## Route 2: a pull request to the community catalog
-
-From section 5 of `docs/reference/plugin-authoring.md`. Orca's community catalog is `https://github.com/stablyai/orca-community-plugins` (ref `main`, the source behind `?catalog=community`). Add the entry below to its `orca-catalog.json`, run that repository's validation, and open a pull request with the text further down. Install link once listed: `https://orca.dev/plugins/vyacheslav-voloshyn.agent-river?catalog=community`.
+The generator writes `source` itself, pointing at the catalog's mirror and its own ref as it does for every listed plugin. The entry below names this repository and is for checking the listing against.
 
 ```json
 {
@@ -42,14 +48,15 @@ From section 5 of `docs/reference/plugin-authoring.md`. Orca's community catalog
   "source": {
     "kind": "git",
     "url": "https://github.com/vyacheslav-voloshyn/orca-agent-river.git",
-    "ref": "main"
+    "ref": "refs/tags/v1.1.1",
+    "path": "plugin"
   },
   "description": "Every live Orca orchestration run as a tree of coordinator, workers and subagents, with status, current step and tokens.",
   "releases": [
     {
-      "version": "1.1.0",
-      "commit": "60e86bccc1b4e834f03090630d5489eff92d82a6",
-      "contentHash": "a1e4e520185f545c8b200c43ad98ce21f409e135bbaf6b043cdc27fe62ab4441",
+      "version": "1.1.1",
+      "commit": "630df3337ffb0656f6e7b9895d35317abdc63d18",
+      "contentHash": "c3225e2f16e64ff11de8daf45dd7ce47092474a141240080069dc537c1f33169",
       "execution": "trusted-worker",
       "minimumOrca": "1.4.277",
       "name": "Agent River",
@@ -83,61 +90,61 @@ From section 5 of `docs/reference/plugin-authoring.md`. Orca's community catalog
       ],
       "images": {
         "icon": {
-          "path": "assets/icon.png",
+          "path": "plugin/assets/icon.png",
           "alt": "Agent River",
           "sha256": "8955900c51a369e2d8a5924cf78b9f3b42b39f8898235d58520855c19767a093",
           "width": 256,
           "height": 256
         },
         "cover": {
-          "path": "assets/cover.png",
+          "path": "plugin/assets/cover.png",
           "alt": "Agent River panels on a dark background: a run tree with a decision gate card and the run dropdown, and an agent selected with its last steps in the dock.",
-          "sha256": "6753e6fab80a609ff1467e3ee66985c05e03132f761e458559bf9071efca610f",
-          "width": 1600,
-          "height": 1000
+          "sha256": "a9a54973fc3b4540f884e908d524d824e80cfe8aa903ceef9d779f78a2b51bc5",
+          "width": 1280,
+          "height": 800
         },
         "screenshots": [
           {
-            "path": "assets/screenshots/tree-dark.png",
+            "path": "plugin/assets/screenshots/tree-dark.png",
             "alt": "A run tree with Working, Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, dark theme.",
-            "sha256": "7fdd3ee00e73667393247d1d47ce1c4b21efe3d49d9e25270d6db62ea1e5d3de",
-            "width": 2560,
-            "height": 1600
+            "sha256": "85cad4715dbefb3443a97b3e1fe36d73cd3ec269c3e84ad26eaa5df8d433744f",
+            "width": 1280,
+            "height": 800
           },
           {
-            "path": "assets/screenshots/tree-light.png",
+            "path": "plugin/assets/screenshots/tree-light.png",
             "alt": "A run tree with Quiet, Blocked, Done and Needs you rows, a decision gate card and the activity feed, light theme.",
-            "sha256": "a2bc60fffdfb760f69834deef1ce6fba93a575396c90f582aee9f86f01fbc93a",
-            "width": 2560,
-            "height": 1600
+            "sha256": "5d098fa6bd0f024aad1d02128bbd7257f0748c57005a1c0611c747e2c5410daa",
+            "width": 1280,
+            "height": 800
           },
           {
-            "path": "assets/screenshots/dock-dark.png",
+            "path": "plugin/assets/screenshots/dock-dark.png",
             "alt": "An agent selected in the run tree, with its last tool calls and messages listed in the dock below, dark theme.",
-            "sha256": "6da2c5a90ca2d177d6045daf65472001813167e9685c114ef410f4d8292f32b9",
-            "width": 2560,
-            "height": 1600
+            "sha256": "f4ab2ba5b8ec603ed0417fccfdf4703261a57d087f3a85f7b51f26716ccbcf7a",
+            "width": 1280,
+            "height": 800
           },
           {
-            "path": "assets/screenshots/dock-light.png",
+            "path": "plugin/assets/screenshots/dock-light.png",
             "alt": "An agent selected in the run tree, with its last tool calls and messages listed in the dock below, light theme.",
-            "sha256": "75385d47c87b44f70d2107d212823afd7ba543182ac8be285ef895cf0fc809a1",
-            "width": 2560,
-            "height": 1600
+            "sha256": "987fe2c89c26e278bd47e98314d5c934f5155e14e20e1fcb392f2f836228039e",
+            "width": 1280,
+            "height": 800
           },
           {
-            "path": "assets/screenshots/timeline-dark.png",
+            "path": "plugin/assets/screenshots/timeline-dark.png",
             "alt": "The Timeline tab with each agent’s run time on a shared axis and details of the selected agent, dark theme.",
-            "sha256": "ed2ebfe75f799abdc3b7ed307d83c959fffb164896fe00b1a28c5c1d58065bd4",
-            "width": 2560,
-            "height": 1600
+            "sha256": "8c01ee6526b965b8c886fa2008a82332b2670229072a12f58365c2a24c9e2446",
+            "width": 1280,
+            "height": 800
           },
           {
-            "path": "assets/screenshots/timeline-light.png",
+            "path": "plugin/assets/screenshots/timeline-light.png",
             "alt": "The Timeline tab with each agent’s run time on a shared axis and details of the selected agent, light theme.",
-            "sha256": "2feab97f686e4ba7375184baa472ac16b8575bd9174648ce6e02a1e77ac57092",
-            "width": 2560,
-            "height": 1600
+            "sha256": "6065ebf785104caa7c2252908e6af265913c81d4c9fb05e5c1a8aaf89a2ebce0",
+            "width": 1280,
+            "height": 800
           }
         ]
       }
@@ -146,25 +153,4 @@ From section 5 of `docs/reference/plugin-authoring.md`. Orca's community catalog
 }
 ```
 
-`images` are as `release-entry` printed them, with paths inside the plugin; the catalog's CI re-encodes listed images and stores them in the catalog repository.
-
-## Pull request text
-
-Title: `Add vyacheslav-voloshyn.agent-river 1.1.0`
-
-```text
-Adds Agent River, a right-sidebar panel that shows every live Orca orchestration run as a tree of
-coordinator, workers and subagents, with each agent's status, current step, model and tokens.
-It also has a dock with the selected agent's last steps, a run activity feed, a Timeline tab and
-quick actions (open chat, read output, stop, retry, resolve a decision gate).
-
-Repository: https://github.com/vyacheslav-voloshyn/orca-agent-river (MIT)
-Release: 1.1.0 at commit 60e86bccc1b4e834f03090630d5489eff92d82a6, tag v1.1.0
-Execution: trusted-worker. Capabilities: agent:read, workspace:read, workspace:write, settings:own.
-
-The worker reads Orca's orchestration.db and agent-session-domain.db read-only and the Claude Code
-transcripts of the agents it shows. It uses the Orca CLI for the quick actions and for worktree
-lineage. It writes to no Orca database, sends nothing over the network and collects no data.
-The entry was generated with `orca plugin release-entry` and `orca plugin validate` passes.
-Linux and Claude Code only for now; minimum Orca 1.4.277.
-```
+`images` are as `release-entry` printed them, with paths from the repository root; the catalog's CI re-encodes listed images and stores them in the catalog repository.
